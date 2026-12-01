@@ -97,32 +97,56 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun readConfig(): Pair<String, String> {
+        val c = URL("$configUrl?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
+        c.connectTimeout = 10000; c.readTimeout = 10000
+        c.useCaches = false
+        c.setRequestProperty("Cache-Control", "no-cache")
+        val j = JSONObject(c.inputStream.bufferedReader().readText())
+        return Pair(j.getString("url"), j.optString("model", ""))
+    }
+
     private fun connect() {
         status.visibility = View.VISIBLE
         retry.visibility = View.GONE
         msg.text = "Подключаюсь к ИИ…"
         thread {
             try {
-                val c = URL("$configUrl?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
-                c.connectTimeout = 10000; c.readTimeout = 10000
-                val j = JSONObject(c.inputStream.bufferedReader().readText())
-                val url = j.getString("url")
-                val model = j.optString("model", "")
-                // ждём, пока модель загрузится (до ~4 минут)
+                val cfg0 = readConfig()
+                var url = cfg0.first
+                var model = cfg0.second
                 var ready = false
-                for (i in 1..80) {
-                    runOnUiThread { msg.text = "Модель загружается…\n$model" }
+                var lastErr = ""
+                val maxTries = 300
+                for (i in 1..maxTries) {
+                    val info = "Модель загружается…\n$model\n[$i/$maxTries] $lastErr"
+                    runOnUiThread { msg.text = info }
                     try {
                         val h = URL("$url/health").openConnection() as HttpURLConnection
                         h.connectTimeout = 5000; h.readTimeout = 5000
-                        if (h.responseCode == 200) { ready = true; break }
-                    } catch (_: Exception) {}
+                        h.useCaches = false
+                        val code = h.responseCode
+                        if (code == 200) { ready = true; break }
+                        lastErr = "HTTP $code"
+                    } catch (e: Exception) {
+                        lastErr = e.javaClass.simpleName
+                    }
+                    // каждые ~10 секунд перечитываем адрес: вдруг запущена другая модель
+                    if (i % 3 == 0) {
+                        try {
+                            val cfg = readConfig()
+                            if (cfg.first != url) { url = cfg.first; model = cfg.second; lastErr = "новый адрес" }
+                        } catch (_: Exception) {}
+                    }
                     Thread.sleep(3000)
                 }
-                if (ready) runOnUiThread { web.loadUrl(url) }
-                else showError("Сервер не отвечает. Проверьте workflow «Run AI» в GitHub.")
+                if (ready) {
+                    val opening = "Открываю чат…\n$model"
+                    val target = url
+                    runOnUiThread { msg.text = opening; web.loadUrl(target) }
+                } else showError("Сервер не отвечает ($lastErr). Проверьте workflow «Run AI» в GitHub.")
             } catch (e: Exception) {
-                showError("Не удалось получить адрес сервера. Запустите workflow «Run AI».")
+                showError("Не удалось получить адрес сервера (${e.javaClass.simpleName}). Запустите workflow «Run AI».")
             }
         }
     }
