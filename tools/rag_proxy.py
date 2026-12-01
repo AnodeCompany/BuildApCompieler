@@ -22,7 +22,19 @@ AVG = sum(LEN) / max(len(LEN), 1)
 DF = Counter(w for c in TF for w in c)
 N = len(DOCS)
 
+BK = {"алгебр": "algebra", "хим": "chemistry", "биол": "biology", "русск": "russian", "англ": "english"}
+
+def by_page(q):
+    m = re.search(r"стр\w*\.?\s*(\d+)|(\d+)\s*стр", q.lower())
+    if not m: return []
+    pg = int(m.group(1) or m.group(2))
+    book = next((v for k, v in BK.items() if k in q.lower()), None)
+    if not book: return []
+    return [d for d in DOCS if d["b"] == book and d["p"] == pg]
+
 def search(q, k=4):
+    pp = by_page(q)
+    if pp: return pp[:12]
     qs = set(tok(q))
     sc = []
     for i, c in enumerate(TF):
