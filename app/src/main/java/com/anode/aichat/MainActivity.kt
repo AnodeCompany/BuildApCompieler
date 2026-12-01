@@ -10,6 +10,9 @@ import android.webkit.*
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -31,7 +34,20 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
+        val root = findViewById<View>(R.id.root)
+        WindowCompat.getInsetsController(window, root).apply {
+            isAppearanceLightStatusBars = true
+            isAppearanceLightNavigationBars = true
+        }
+        // отступы под статус-бар, навигацию и клавиатуру: чат не прячется под ними
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, ins ->
+            val bars = ins.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = ins.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            WindowInsetsCompat.CONSUMED
+        }
         web = findViewById(R.id.web)
         status = findViewById(R.id.status)
         msg = findViewById(R.id.msg)
@@ -42,6 +58,8 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             allowFileAccess = true
             mediaPlaybackRequiresUserGesture = false
+            cacheMode = WebSettings.LOAD_DEFAULT
+            setSupportZoom(false)
         }
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(v: WebView?, url: String?) { status.visibility = View.GONE }
@@ -87,8 +105,22 @@ class MainActivity : AppCompatActivity() {
             try {
                 val c = URL("$configUrl?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
                 c.connectTimeout = 10000; c.readTimeout = 10000
-                val url = JSONObject(c.inputStream.bufferedReader().readText()).getString("url")
-                runOnUiThread { web.loadUrl(url) }
+                val j = JSONObject(c.inputStream.bufferedReader().readText())
+                val url = j.getString("url")
+                val model = j.optString("model", "")
+                // ждём, пока модель загрузится (до ~4 минут)
+                var ready = false
+                for (i in 1..80) {
+                    runOnUiThread { msg.text = "Модель загружается…\n$model" }
+                    try {
+                        val h = URL("$url/health").openConnection() as HttpURLConnection
+                        h.connectTimeout = 5000; h.readTimeout = 5000
+                        if (h.responseCode == 200) { ready = true; break }
+                    } catch (_: Exception) {}
+                    Thread.sleep(3000)
+                }
+                if (ready) runOnUiThread { web.loadUrl(url) }
+                else showError("Сервер не отвечает. Проверьте workflow «Run AI» в GitHub.")
             } catch (e: Exception) {
                 showError("Не удалось получить адрес сервера. Запустите workflow «Run AI».")
             }

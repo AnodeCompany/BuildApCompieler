@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="#0F1220">
-    <WebView android:id="@+id/web" android:layout_width="match_parent" android:layout_height="match_parent" />
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@color/app_bg">
+    <WebView android:id="@+id/web" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:overScrollMode="never" />
     <LinearLayout android:id="@+id/status" android:orientation="vertical"
         android:layout_width="match_parent" android:layout_height="match_parent"
-        android:gravity="center" android:padding="32dp" android:background="#0F1220">
+        android:gravity="center" android:padding="32dp" android:background="@color/app_bg">
         <ImageView android:layout_width="96dp" android:layout_height="96dp" android:src="@drawable/ic_fg" />
         <TextView android:id="@+id/msg" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:textColor="#FFFFFF" android:textSize="16sp" android:gravity="center"
+            android:textColor="#222222" android:textSize="16sp" android:gravity="center"
             android:layout_marginTop="16dp" android:text="Подключаюсь к ИИ…" />
         <Button android:id="@+id/retry" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="16dp" android:text="Повторить" android:visibility="gone" />

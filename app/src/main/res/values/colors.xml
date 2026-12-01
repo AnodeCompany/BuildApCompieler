@@ -1,1 +1,4 @@
-<resources><color name="ic_bg">#0F1220</color></resources>
+<resources>
+    <color name="app_bg">#FAFAFA</color>
+    <color name="ic_bg">#FFFFFF</color>
+</resources>
