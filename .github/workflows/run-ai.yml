@@ -64,10 +64,14 @@ jobs:
       - name: Install llama.cpp
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          TAG=$(gh api "repos/ggml-org/llama.cpp/releases?per_page=30" --jq '[.[] | select(.tag_name | test("^b[0-9]+$"))][0].tag_name')
+          TAG=$(gh api "repos/ggml-org/llama.cpp/releases?per_page=30" --jq '[.[] | select(.tag_name | test("^b[0-9]+$")) | select(any(.assets[]; .name | test("^llama-b[0-9]+-bin-ubuntu-x64\\.tar\\.gz$")))][0].tag_name')
           echo "llama.cpp tag: $TAG"
           mkdir llama && cd llama
-          gh release download "$TAG" -R ggml-org/llama.cpp --pattern "llama-${TAG}-bin-ubuntu-x64.tar.gz"
+          for i in 1 2 3 4 5; do
+            gh release download "$TAG" -R ggml-org/llama.cpp --pattern "llama-${TAG}-bin-ubuntu-x64.tar.gz" --clobber && break
+            echo "download failed, retry $i"; sleep 10
+          done
+          ls *.tar.gz
           tar xzf *.tar.gz
           BIN=$(find $PWD -name llama-server -type f | head -1)
           echo "LLAMA=$(dirname "$BIN")" >> $GITHUB_ENV
