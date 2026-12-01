@@ -14,6 +14,12 @@ on:
           - qwen25-coder-7b      # Qwen2.5 Coder 7B
           - qwen25-coder-3b      # Qwen2.5 Coder 3B (4B у Coder не существует)
           - qwen3b-school        # qwen 3b(school) — 3B + учебники 8 класса
+          - qwen25-0.5b          # [Лёгкая] Qwen2.5 0.5B — мгновенно, ~0.4 ГБ
+          - llama32-1b           # [Лёгкая] Llama 3.2 1B — ~0.8 ГБ
+          - llama32-3b           # [Средняя] Llama 3.2 3B — ~2 ГБ
+          - gemma2-9b            # [Тяжёлая] Gemma 2 9B — ~5.8 ГБ
+          - mistral-nemo-12b     # [Тяжёлая] Mistral Nemo 12B — ~7.5 ГБ
+          - qwen25-14b           # [Максимум] Qwen2.5 14B — ~9 ГБ, медленно (~2-3 ток/с)
       thinking:
         description: 'Режим размышлений (Reasoning) — медленнее, но умнее'
         type: boolean
@@ -42,6 +48,12 @@ jobs:
             qwen25-coder-7b)      M="bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M" ;;
             qwen25-coder-3b)      M="bartowski/Qwen2.5-Coder-3B-Instruct-GGUF:Q4_K_M" ;;
             qwen3b-school)        M="bartowski/Qwen2.5-3B-Instruct-GGUF:Q4_K_M" ;;
+            qwen25-0.5b)          M="bartowski/Qwen2.5-0.5B-Instruct-GGUF:Q4_K_M" ;;
+            llama32-1b)           M="bartowski/Llama-3.2-1B-Instruct-GGUF:Q4_K_M" ;;
+            llama32-3b)           M="bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M" ;;
+            gemma2-9b)            M="bartowski/gemma-2-9b-it-GGUF:Q4_K_M" ;;
+            mistral-nemo-12b)     M="bartowski/Mistral-Nemo-Instruct-2407-GGUF:Q4_K_M" ;;
+            qwen25-14b)           M="bartowski/Qwen2.5-14B-Instruct-GGUF:Q4_K_M" ;;
             *) echo "unknown model"; exit 1 ;;
           esac
           echo "MODEL=$M" >> $GITHUB_ENV
