@@ -13,6 +13,7 @@ on:
           - qwen35-4b-uncensored # Qwen3.5 4B (без цензуры)
           - qwen25-coder-7b      # Qwen2.5 Coder 7B
           - qwen25-coder-3b      # Qwen2.5 Coder 3B (4B у Coder не существует)
+          - qwen3b-school        # qwen 3b(school) — 3B + учебники 8 класса
       thinking:
         description: 'Режим размышлений (Reasoning) — медленнее, но умнее'
         type: boolean
@@ -40,6 +41,7 @@ jobs:
             qwen35-4b-uncensored) M="HauhauCS/Qwen3.5-4B-Uncensored-HauhauCS-Aggressive:Q4_K_M" ;;
             qwen25-coder-7b)      M="bartowski/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M" ;;
             qwen25-coder-3b)      M="bartowski/Qwen2.5-Coder-3B-Instruct-GGUF:Q4_K_M" ;;
+            qwen3b-school)        M="bartowski/Qwen2.5-3B-Instruct-GGUF:Q4_K_M" ;;
             *) echo "unknown model"; exit 1 ;;
           esac
           echo "MODEL=$M" >> $GITHUB_ENV
@@ -93,6 +95,6 @@ jobs:
           done
           curl -sf http://127.0.0.1:8080/health || { tail -50 server.log; exit 1; }
       - name: Start RAG proxy
-        run: nohup python3 tools/rag_proxy.py > proxy.log 2>&1 &
+        run: SCHOOL=$([ "$MODEL_KEY" = qwen3b-school ] && echo 1 || echo 0) nohup python3 tools/rag_proxy.py > proxy.log 2>&1 &
       - name: Keep alive
         run: sleep 20400

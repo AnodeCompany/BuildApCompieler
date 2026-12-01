@@ -1,4 +1,4 @@
-import gzip, json, math, re, sys, http.client
+import gzip, json, math, os, re, sys, http.client
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -55,7 +55,7 @@ class H(BaseHTTPRequestHandler):
     def do(self):
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n) if n else None
-        if body and self.path.endswith("/chat/completions"):
+        if body and os.environ.get("SCHOOL") == "1" and self.path.endswith("/chat/completions"):
             body = inject(body)
         hdr = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "content-length", "connection")}
         if body is not None: hdr["Content-Length"] = str(len(body))
