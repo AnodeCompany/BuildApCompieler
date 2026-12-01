@@ -1,0 +1,56 @@
+name: Run AI (Qwen3.5-9B)
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 */6 * * *'   # перезапуск каждые 6 часов (лимит раннера)
+concurrency: { group: run-ai, cancel-in-progress: true }
+permissions:
+  contents: write
+jobs:
+  serve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/llama.cpp
+          key: qwen35-9b-q4km
+      - name: Install llama.cpp
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir llama && cd llama
+          gh release download -R ggml-org/llama.cpp --pattern '*ubuntu-x64*' || gh release download -R ggml-org/llama.cpp --pattern '*bin-ubuntu*x64*'
+          for f in *.zip; do [ -e "$f" ] && unzip -q "$f"; done
+          for f in *.tar.gz; do [ -e "$f" ] && tar xzf "$f"; done
+          echo "LLAMA=$(dirname "$(find $PWD -name llama-server | head -1)")" >> $GITHUB_ENV
+      - name: Start llama-server
+        run: |
+          export LD_LIBRARY_PATH=$LLAMA:$LD_LIBRARY_PATH
+          nohup $LLAMA/llama-server -hf bartowski/Qwen_Qwen3.5-9B-GGUF:Q4_K_M \
+            --jinja -c 8192 --host 127.0.0.1 --port 8080 -t 4 > server.log 2>&1 &
+          for i in $(seq 1 120); do
+            curl -sf http://127.0.0.1:8080/health && break; sleep 10
+          done
+          curl -sf http://127.0.0.1:8080/health || { tail -50 server.log; exit 1; }
+      - name: Open tunnel
+        run: |
+          curl -sL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cloudflared
+          nohup ./cloudflared tunnel --url http://127.0.0.1:8080 > tunnel.log 2>&1 &
+          for i in $(seq 1 30); do
+            URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' tunnel.log | head -1); [ -n "$URL" ] && break; sleep 2
+          done
+          [ -n "$URL" ] || { cat tunnel.log; exit 1; }
+          echo "TUNNEL=$URL" >> $GITHUB_ENV
+      - name: Publish tunnel URL for the app
+        run: |
+          git config user.name github-actions; git config user.email actions@github.com
+          git checkout --orphan tunnel
+          git rm -rf . -q
+          echo "{\"url\":\"$TUNNEL\"}" > tunnel.json
+          git add tunnel.json && git commit -qm "tunnel $TUNNEL"
+          git push -f origin tunnel
+      - name: Keep alive
+        run: sleep 20700
