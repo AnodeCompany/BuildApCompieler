@@ -142,13 +142,20 @@ jobs:
             echo "--- attempt $attempt failed, log tail:"; tail -8 tunnel.log; sleep $((attempt * 10))
           done
           if [ -z "$URL" ]; then
-            echo "cloudflared failed, fallback: localhost.run via ssh"
             pkill cloudflared || true
-            nohup ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:8080 nokey@localhost.run > ssh.log 2>&1 &
-            for i in $(seq 1 30); do
-              URL=$(grep -o 'https://[a-z0-9]*\.lhr\.life' ssh.log | head -1); [ -n "$URL" ] && break; sleep 2
+            for svc in localhost.run serveo.net localhost.run; do
+              echo "cloudflared failed, fallback: $svc via ssh"
+              pkill -f 'ssh .*-R 80' || true; sleep 2
+              if [ "$svc" = "serveo.net" ]; then HOST="serveo.net"; else HOST="nokey@localhost.run"; fi
+              nohup ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:8080 $HOST > ssh.log 2>&1 &
+              for i in $(seq 1 30); do
+                URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.(lhr\.life|serveousercontent\.com|localhost\.run)' ssh.log | head -1)
+                [ -n "$URL" ] && break; sleep 2
+              done
+              [ -n "$URL" ] && break
+              echo "--- $svc failed, ssh log:"; cat ssh.log
             done
-            [ -n "$URL" ] || { echo "--- ssh log:"; cat ssh.log; exit 1; }
+            [ -n "$URL" ] || { echo "all tunnels failed"; exit 1; }
           fi
           echo "tunnel: $URL"
           echo "TUNNEL=$URL" >> $GITHUB_ENV
