@@ -19,6 +19,7 @@ on:
           - gpt-oss-20b-unc-q4   # [UNCENSORED] gpt-oss 20B MoE Heretic NEO-CODE IQ4_NL — ~11.8 ГБ, код
           - gpt-oss-20b          # [МОНСТР] OpenAI gpt-oss 20B MoE (MXFP4) — ~12 ГБ, с размышлениями
           - z-image-turbo        # [КАРТИНКИ] Z-Image Turbo Q4 — ~6.5 ГБ, 8 шагов, лучшее качество, понимает русский
+          - lexi-pixel           # [СПРАЙТЫ] Lexi Pixel (SD1.5, GGUF q8) — ~1 ГБ, пиксель-арт, 4 шага
           - sd-turbo             # [КАРТИНКИ] SD Turbo — ~2 ГБ, 512x512, секунды
           - sdxl-turbo           # [КАРТИНКИ] SDXL Turbo fp16 — ~7 ГБ, 512x512, баланс
       uncensored:
@@ -109,6 +110,7 @@ jobs:
               DIFF="leejet/Z-Image-Turbo-GGUF|^z_image_turbo-Q4_K\.gguf$"
               LLM="unsloth/Qwen3-4B-Instruct-2507-GGUF|^Qwen3-4B-Instruct-2507-Q4_K_M\.gguf$"
               VAE="Comfy-Org/z_image_turbo|^split_files/vae/ae\.safetensors$" ;;
+            lexi-pixel)           IMG=true; CKPT="Reallexi-llc/Lexi-Images-v1-pixel|\\.gguf$" ;;
             sd-turbo)             IMG=true; CKPT="stabilityai/sd-turbo|^sd_turbo\.safetensors$" ;;
             sdxl-turbo)           IMG=true; CKPT="stabilityai/sdxl-turbo|^sd_xl_turbo_1\.0_fp16\.safetensors$" ;;
             *) echo "unknown model"; exit 1 ;;
