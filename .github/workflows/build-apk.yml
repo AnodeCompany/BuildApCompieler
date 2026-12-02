@@ -2,7 +2,7 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: ['.github/workflows/run-ai.yml', '.github/workflows/run-image.yml']
+    paths-ignore: ['.github/workflows/run-ai.yml']
   workflow_dispatch:
 permissions:
   contents: write

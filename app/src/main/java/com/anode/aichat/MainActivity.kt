@@ -20,19 +20,14 @@ import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
-    // Файлы, куда workflow'ы записывают адрес туннеля: чат (Run AI) и картинки (Run Image AI)
-    private val chatConfigUrl =
+    // Файл, куда workflow записывает адрес туннеля
+    private val configUrl =
         "https://raw.githubusercontent.com/AnodeCompany/BuildApCompieler/tunnel/tunnel.json"
-    private val imageConfigUrl =
-        "https://raw.githubusercontent.com/AnodeCompany/BuildApCompieler/tunnel-image/tunnel.json"
-    private var imageMode = false
-    private var gen = 0 // номер попытки подключения: устаревшие потоки сами завершаются
 
     private lateinit var web: WebView
     private lateinit var status: View
     private lateinit var msg: TextView
     private lateinit var retry: Button
-    private lateinit var switcher: Button
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private val FILE_REQ = 1001
 
@@ -57,8 +52,6 @@ class MainActivity : AppCompatActivity() {
         status = findViewById(R.id.status)
         msg = findViewById(R.id.msg)
         retry = findViewById(R.id.retry)
-        switcher = findViewById(R.id.switcher)
-        switcher.setOnClickListener { imageMode = !imageMode; connect() }
 
         web.settings.apply {
             javaScriptEnabled = true
@@ -104,8 +97,8 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun readConfig(image: Boolean): Pair<String, String> {
-        val c = URL("${if (image) imageConfigUrl else chatConfigUrl}?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
+    private fun readConfig(): Pair<String, String> {
+        val c = URL("$configUrl?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 10000
         c.useCaches = false
         c.setRequestProperty("Cache-Control", "no-cache")
@@ -116,26 +109,20 @@ class MainActivity : AppCompatActivity() {
     private fun connect() {
         status.visibility = View.VISIBLE
         retry.visibility = View.GONE
-        msg.text = if (imageMode) "Подключаюсь к генератору картинок…" else "Подключаюсь к ИИ…"
-        switcher.text = if (imageMode) "💬" else "🎨"
-        val my = ++gen
-        val image = imageMode
-        // llama-server отвечает на /health, sd-server — на корень
-        val healthPath = if (image) "/" else "/health"
+        msg.text = "Подключаюсь к ИИ…"
         thread {
             try {
-                val cfg0 = readConfig(image)
+                val cfg0 = readConfig()
                 var url = cfg0.first
                 var model = cfg0.second
                 var ready = false
                 var lastErr = ""
                 val maxTries = 300
                 for (i in 1..maxTries) {
-                    if (my != gen) return@thread
                     val info = "Модель загружается…\n$model\n[$i/$maxTries] $lastErr"
                     runOnUiThread { msg.text = info }
                     try {
-                        val h = URL("$url$healthPath").openConnection() as HttpURLConnection
+                        val h = URL("$url/health").openConnection() as HttpURLConnection
                         h.connectTimeout = 5000; h.readTimeout = 5000
                         h.useCaches = false
                         val code = h.responseCode
@@ -147,20 +134,19 @@ class MainActivity : AppCompatActivity() {
                     // каждые ~10 секунд перечитываем адрес: вдруг запущена другая модель
                     if (i % 3 == 0) {
                         try {
-                            val cfg = readConfig(image)
+                            val cfg = readConfig()
                             if (cfg.first != url) { url = cfg.first; model = cfg.second; lastErr = "новый адрес" }
                         } catch (_: Exception) {}
                     }
                     Thread.sleep(3000)
                 }
-                if (my != gen) return@thread
                 if (ready) {
                     val opening = "Открываю чат…\n$model"
                     val target = url
                     runOnUiThread { msg.text = opening; web.loadUrl(target) }
                 } else showError("Сервер не отвечает ($lastErr). Проверьте workflow «Run AI» в GitHub.")
             } catch (e: Exception) {
-                if (my == gen) showError("Не удалось получить адрес сервера (${e.javaClass.simpleName}). Запустите workflow «${if (image) "Run Image AI" else "Run AI"}».")
+                showError("Не удалось получить адрес сервера (${e.javaClass.simpleName}). Запустите workflow «Run AI».")
             }
         }
     }
