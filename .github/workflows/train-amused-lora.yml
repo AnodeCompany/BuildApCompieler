@@ -1,0 +1,68 @@
+name: TRAIN AMUSED LORA
+on:
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: 'Максимум шагов обучения (1 шаг = батч 8 иконок). 600 ≈ 47 проходов по 102 иконкам'
+        type: string
+        default: '600'
+      minutes:
+        description: 'Лимит времени обучения, минут (макс ~320). По истечении берётся последний чекпойнт'
+        type: string
+        default: '300'
+      lr:
+        description: 'Learning rate'
+        type: string
+        default: '5e-4'
+permissions:
+  contents: write
+concurrency: { group: train-amused-lora, cancel-in-progress: false }
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Установка (torch CPU, diffusers из main — под свежий train_amused.py)
+        run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "git+https://github.com/huggingface/diffusers" transformers peft accelerate datasets safetensors pillow numpy sentencepiece
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/huggingface, key: hf-amused256-v1 }
+      - name: Готовлю датасет (256px, подписи из имён файлов)
+        run: python train/prep_amused.py
+      - name: Обучение aMUSEd-256 + LoRA (CPU)
+        run: |
+          curl -fsSL -o train_amused.py https://raw.githubusercontent.com/huggingface/diffusers/main/examples/amused/train_amused.py
+          timeout "$(( ${{ inputs.minutes }} * 60 ))" python train_amused.py \
+            --pretrained_model_name_or_path amused/amused-256 \
+            --instance_data_dataset train/amused_data --image_key image --prompt_key text \
+            --resolution 256 --use_lora --lora_r 16 --lora_alpha 32 \
+            --lora_target_modules to_q to_k to_v to_out.0 \
+            --train_batch_size 2 --gradient_accumulation_steps 4 \
+            --learning_rate ${{ inputs.lr }} --lr_scheduler constant --mixed_precision no \
+            --max_train_steps ${{ inputs.steps }} --checkpointing_steps 25 --checkpoints_total_limit 2 \
+            --validation_steps 1000000 --validation_prompts "game item icon, sword" \
+            --output_dir amused_out --seed 42 || echo "обучение остановлено (лимит времени или ошибка) — беру последний чекпойнт"
+      - name: Забираю последнюю LoRA
+        run: |
+          CK=$(ls -d amused_out/checkpoint-* 2>/dev/null | sort -V | tail -1)
+          [ -n "$CK" ] || { echo "::error::чекпойнтов нет — смотри лог обучения"; exit 1; }
+          ls -la "$CK"; F=$(find "$CK" -name 'pytorch_lora_weights.safetensors' | head -1)
+          [ -n "$F" ] || { echo "::error::в $CK нет pytorch_lora_weights.safetensors"; exit 1; }
+          echo "берём $CK"; cp "$F" amused/lora/icons.safetensors; echo "$CK" > amused/lora/STEP.txt
+      - name: Превью (4 тестовые иконки)
+        run: python amused/preview.py
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: amused-result, path: "amused/lora/icons.safetensors\namused/preview.png" }
+      - name: Сохраняю в репозиторий
+        run: |
+          git config user.name github-actions; git config user.email actions@github.com
+          git add amused/lora amused/preview.png
+          git diff --cached --quiet && exit 0
+          git commit -qm "aMUSEd LoRA: $(cat amused/lora/STEP.txt)"
+          git pull -q --rebase origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}"
