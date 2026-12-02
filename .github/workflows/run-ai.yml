@@ -152,5 +152,6 @@ jobs:
             curl -sf http://127.0.0.1:8080/health && break; sleep 10
           done
           curl -sf http://127.0.0.1:8080/health || { tail -50 server.log; exit 1; }
+          echo "=== memory after model load ==="; free -h
       - name: Keep alive
         run: sleep 20400
