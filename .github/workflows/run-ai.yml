@@ -23,6 +23,8 @@ on:
           - qwen3-30b-a3b-q3     # [МОНСТР] Qwen3 30B MoE Q3 (IQ3_XXS) — ~12.7 ГБ, качественнее, впритык по памяти
           - qwen3-coder-30b-q2   # [КОДЕР-МОНСТР] Qwen3 Coder 30B MoE Q2 — ~11 ГБ, быстрый кодер
           - qwen3-coder-30b-q3   # [КОДЕР-МОНСТР] Qwen3 Coder 30B MoE Q3 (IQ3_XXS) — ~12.7 ГБ, впритык по памяти
+          - qwen3-30b-a3b-q4     # [МОНСТР Q4] Qwen3 30B MoE Q4 (UD-Q4_K_XL) — ~17.7 ГБ, лучшее качество, больше RAM -> часть с диска/swap, медленнее
+          - qwen3-coder-30b-q4   # [КОДЕР Q4] Qwen3 Coder 30B MoE Q4 (UD-Q4_K_XL) — ~17.7 ГБ, медленнее
           - gpt-oss-20b          # [МОНСТР] OpenAI gpt-oss 20B MoE (MXFP4) — ~12 ГБ, умная, с размышлениями
       thinking:
         description: 'Режим размышлений (Reasoning) — медленнее, но умнее'
@@ -67,6 +69,8 @@ jobs:
             qwen3-30b-a3b-q2)     M="unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF:UD-Q2_K_XL" ;;
             qwen3-30b-a3b-q3)     M="unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF:UD-IQ3_XXS" ;;
             qwen3-coder-30b-q2)   M="unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:UD-Q2_K_XL" ;;
+            qwen3-30b-a3b-q4)     M="unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF:UD-Q4_K_XL" ;;
+            qwen3-coder-30b-q4)   M="unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:UD-Q4_K_XL" ;;
             qwen3-coder-30b-q3)   M="unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:UD-IQ3_XXS" ;;
             gpt-oss-20b)          M="ggml-org/gpt-oss-20b-GGUF" ;;
             *) echo "unknown model"; exit 1 ;;
@@ -95,11 +99,17 @@ jobs:
           echo "LLAMA=$(dirname "$BIN")" >> $GITHUB_ENV
       - name: Open tunnel
         run: |
-          curl -sL -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          curl -fsSL --retry 5 --retry-delay 5 -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
           chmod +x cloudflared
-          nohup ./cloudflared tunnel --url http://127.0.0.1:8080 > tunnel.log 2>&1 &
-          for i in $(seq 1 30); do
-            URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' tunnel.log | head -1); [ -n "$URL" ] && break; sleep 2
+          URL=""
+          for attempt in 1 2 3 4; do
+            pkill cloudflared || true
+            nohup ./cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:8080 > tunnel.log 2>&1 &
+            for i in $(seq 1 30); do
+              URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' tunnel.log | head -1); [ -n "$URL" ] && break; sleep 2
+            done
+            [ -n "$URL" ] && break
+            echo "tunnel attempt $attempt failed:"; tail -15 tunnel.log; sleep 5
           done
           [ -n "$URL" ] || { cat tunnel.log; exit 1; }
           echo "TUNNEL=$URL" >> $GITHUB_ENV
