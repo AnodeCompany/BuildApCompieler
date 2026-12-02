@@ -36,6 +36,17 @@ on:
           - f16   # без квантования
           - q8_0  # в 2 раза меньше памяти под контекст
           - q4_0  # в 4 раза меньше, качество чуть хуже
+      ctx:
+        description: 'Размер контекста (токены). Больше = больше памяти и медленнее обработка длинного промпта'
+        type: choice
+        default: '16384'
+        options:
+          - '8192'
+          - '16384'
+          - '32768'
+          - '65536'
+          - '131072'
+          - '262144'
       thinking:
         description: 'Режим размышлений (Reasoning) — медленнее, но умнее'
         type: boolean
@@ -53,6 +64,7 @@ jobs:
       MODEL_KEY: ${{ inputs.model || 'qwen35-9b' }}
       THINKING: ${{ inputs.thinking || 'false' }}
       KV: ${{ inputs.kv_cache || 'q8_0' }}
+      CTX_IN: ${{ inputs.ctx || '16384' }}
     steps:
       - uses: actions/checkout@v4
       - name: Free disk and add swap (for big models)
@@ -142,10 +154,10 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=$LLAMA:$LD_LIBRARY_PATH
           if [ "$THINKING" = "true" ]; then KW='{"enable_thinking":true}'; else KW='{"enable_thinking":false}'; fi
-          CTX=8192; KVARGS=""
-          if [ "$KV" != "f16" ]; then CTX=16384; KVARGS="-fa on -ctk $KV -ctv $KV"; fi
+          CTX=$CTX_IN; KVARGS=""
+          if [ "$KV" != "f16" ]; then KVARGS="-fa on -ctk $KV -ctv $KV"; fi
           echo "ctx=$CTX kv=$KV"
-          nohup $LLAMA/llama-server -hf "$MODEL" --jinja -c $CTX $KVARGS \
+          nohup $LLAMA/llama-server -hf "$MODEL" --jinja -c $CTX -np 1 $KVARGS \
             --chat-template-kwargs "$KW" \
             --host 127.0.0.1 --port 8080 -t 4 > server.log 2>&1 &
           for i in $(seq 1 150); do
