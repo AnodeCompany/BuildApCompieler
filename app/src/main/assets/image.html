@@ -1,68 +1,141 @@
 <!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
-:root{--bg:#fff;--card:#f0f0f0;--tx:#111;--mut:#777;--ac:#111;--bd:#e2e2e2}
-@media(prefers-color-scheme:dark){:root{--bg:#0d0d0d;--card:#262626;--tx:#ececec;--mut:#8a8a8a;--ac:#ececec;--bd:#333}}
-*{box-sizing:border-box}html,body{height:100%;margin:0}
+:root{--bg:#fff;--card:#f0f0f0;--tx:#111;--mut:#777;--ac:#111;--bd:#e2e2e2;--sh:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#0d0d0d;--card:#262626;--tx:#ececec;--mut:#8a8a8a;--ac:#ececec;--bd:#333;--sh:#171717}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0}
 body{display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
-#top{padding:12px 16px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
-#top button{background:none;border:0;color:var(--mut);font-size:20px}
+button{font:inherit;color:inherit}
+#top{padding:10px 14px;display:flex;justify-content:space-between;align-items:center}
+#top b{font-weight:600}#top small{display:block;font-size:12px;color:var(--mut);font-weight:400}
+#top div button{background:none;border:0;color:var(--mut);font-size:21px;padding:4px 8px}
 #chat{flex:1;overflow-y:auto;padding:4px 14px 12px;display:flex;flex-direction:column;gap:18px}
 .hint{margin:auto;text-align:center;color:var(--mut);font-size:15px;padding:20px}
 .hint b{display:block;color:var(--tx);font-size:22px;margin-bottom:6px}
 .u{align-self:flex-end;max-width:85%;background:var(--card);padding:10px 14px;border-radius:18px;white-space:pre-wrap;word-break:break-word}
 .a{max-width:100%}
-.a img{width:100%;border-radius:14px;display:block}
-.a .m{color:var(--mut);font-size:13px;padding:6px 2px;display:flex;gap:14px;align-items:center}
-.a .m button{background:none;border:0;color:var(--mut);font:inherit;font-size:13px;padding:2px}
-.st{color:var(--mut);font-size:14px}
+.grid{display:grid;gap:8px}.grid.n2,.grid.n3,.grid.n4{grid-template-columns:1fr 1fr}
+.grid img{width:100%;border-radius:14px;display:block}
+.cell .sv{background:none;border:0;color:var(--mut);font-size:13px;padding:4px 2px}
+.a .m{color:var(--mut);font-size:12px;padding:6px 2px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.a .m button{background:none;border:0;color:var(--mut);font-size:13px;padding:2px}
+.st{color:var(--mut);font-size:14px}.err{color:#d33;font-size:14px;white-space:pre-wrap}
 .bar{height:3px;background:var(--bd);border-radius:2px;margin:8px 0;overflow:hidden}.bar i{display:block;height:100%;width:3%;background:var(--ac);transition:width .4s}
-#ib{margin:6px 12px 12px;border:1px solid var(--bd);border-radius:24px;background:var(--card);padding:8px 8px 8px 16px}
+#ib{margin:6px 12px calc(10px + env(safe-area-inset-bottom));border:1px solid var(--bd);border-radius:24px;background:var(--card);padding:8px 8px 8px 16px}
 #row{display:flex;gap:8px;align-items:flex-end}
 #p{flex:1;max-height:120px;resize:none;border:0;background:none;color:var(--tx);font:inherit;outline:0;padding:8px 0}
 #go{width:38px;height:38px;border-radius:50%;border:0;background:var(--ac);color:var(--bg);font-size:18px;flex:none}
-#go:disabled{opacity:.4}
-#opt{display:flex;gap:6px;padding-top:4px}
-#opt button{border:1px solid var(--bd);background:none;color:var(--mut);border-radius:14px;padding:3px 10px;font:inherit;font-size:12px}
-#opt button.on{color:var(--tx);border-color:var(--tx)}
+#sum{background:none;border:0;color:var(--mut);font-size:12px;padding:2px 0 0;text-align:left}
+#ov{position:fixed;inset:0;background:#0007;display:none;z-index:5}
+#sheet{position:fixed;left:0;right:0;bottom:0;max-height:88%;overflow-y:auto;background:var(--sh);border-radius:20px 20px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom));display:none;z-index:6}
+#sheet h3{margin:0 0 10px;font-size:17px;display:flex;justify-content:space-between;align-items:center}
+#sheet h3 button{background:none;border:0;color:var(--mut);font-size:14px}
+.f{margin:14px 0}.f label{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-bottom:6px}.f label span{color:var(--tx)}
+.ch{display:flex;gap:6px;flex-wrap:wrap}
+.ch button{border:1px solid var(--bd);background:none;color:var(--mut);border-radius:14px;padding:5px 12px;font-size:13px}
+.ch button.on{color:var(--tx);border-color:var(--tx)}
+input[type=range]{width:100%;accent-color:var(--ac)}
+.f input[type=text],.f textarea{width:100%;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:12px;padding:9px 12px;font:inherit;font-size:14px;outline:0}
+.f textarea{resize:none}.note{font-size:12px;color:var(--mut);margin-top:4px}
 </style></head><body>
-<div id="top"><span>Anode AI</span><button id="nw" title="Новый чат">＋</button></div>
+<div id="top"><span><b>Anode AI</b><small id="mdl"></small></span><div><button id="cfgb" title="Настройки">⚙︎</button><button id="nw" title="Новый чат">＋</button></div></div>
 <div id="chat"><div class="hint" id="hint"><b>Что нарисовать?</b>Например: «танк Т-34 в поле на закате»</div></div>
-<div id="ib"><div id="row"><textarea id="p" rows="1" placeholder="Опишите картинку"></textarea><button id="go">↑</button></div><div id="opt"><button data-s="512x512" class="on">Быстро</button><button data-s="768x768">Средне</button><button data-s="1024x1024">Качество</button></div></div>
+<div id="ib"><div id="row"><textarea id="p" rows="1" placeholder="Опишите картинку"></textarea><button id="go">↑</button></div><button id="sum"></button></div>
+<div id="ov"></div><div id="sheet"></div>
 <script>
-const $=id=>document.getElementById(id);let size='512x512',busy=false;
-const stageRu={queued:'В очереди',preparing:'Подготовка',conditioning:'Разбираю описание',sampling:'Рисую',vae_decode:'Собираю картинку',encoding:'Сохраняю'};
-document.querySelectorAll('#opt button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#opt button').forEach(x=>x.classList.remove('on'));b.classList.add('on');size=b.dataset.s});
+const $=id=>document.getElementById(id);
+const MODEL='__MODEL__';
+const AR={'1:1':[1,1],'3:4':[3,4],'4:3':[4,3],'9:16':[9,16],'16:9':[16,9]};
+const S={ar:'1:1',base:768,n:1,steps:null,cfg:null,seed:'',neg:''};
+try{Object.assign(S,JSON.parse(localStorage.getItem('anode_img')||'{}'))}catch(e){}
+const persist=()=>{try{localStorage.setItem('anode_img',JSON.stringify(S))}catch(e){}};
+let DEF={steps:null,cfg:null},LIM={min:256,max:2048},busy=false,job=null,aborted=false;
+if(MODEL&&MODEL[0]!=='_')$('mdl').textContent=MODEL;
+function dims(S2){const[a,b]=AR[S2.ar]||[1,1],k=Math.sqrt(a*b),r=v=>Math.min(LIM.max,Math.max(LIM.min,Math.round(v/64)*64));return[r(S2.base*a/k),r(S2.base*b/k)]}
+function summary(){const[w,h]=dims(S);$('sum').textContent='⚙︎ '+S.ar+' · '+w+'×'+h+(S.n>1?' · ×'+S.n:'')+(S.steps?' · '+S.steps+' ш.':'')+' — настройки'}
+// ---- настройки
+const chips=(key,vals,fmt)=>'<div class="ch">'+vals.map(v=>'<button data-k="'+key+'" data-v="'+v+'" class="'+(String(S[key])===String(v)?'on':'')+'">'+(fmt?fmt(v):v)+'</button>').join('')+'</div>';
+function sheet(){
+ const[w,h]=dims(S),st=S.steps??DEF.steps??4,cf=S.cfg??DEF.cfg??1;
+ $('sheet').innerHTML='<h3>Настройки <button id="rs">Сбросить</button></h3>'+
+ '<div class="f"><label>Формат</label>'+chips('ar',Object.keys(AR))+'</div>'+
+ '<div class="f"><label>Размер <span>'+w+' × '+h+'</span></label>'+chips('base',[512,768,1024],v=>v+'')+'<div class="note">Больше — детальнее, но заметно дольше и тяжелее для памяти.</div></div>'+
+ '<div class="f"><label>Количество <span>'+S.n+'</span></label>'+chips('n',[1,2,3,4])+'</div>'+
+ '<div class="f"><label>Шаги <span id="stv">'+(S.steps?st:'авто ('+st+')')+'</span></label><input type="range" id="st" min="1" max="50" value="'+st+'"></div>'+
+ '<div class="f"><label>Следование описанию (CFG) <span id="cfv">'+(S.cfg!=null?cf:'авто ('+cf+')')+'</span></label><input type="range" id="cf" min="0" max="15" step="0.5" value="'+cf+'"></div>'+
+ '<div class="f"><label>Seed (пусто — случайный)</label><input type="text" id="sd" inputmode="numeric" placeholder="случайный" value="'+S.seed+'"></div>'+
+ '<div class="f"><label>Негативный промпт</label><textarea id="ng" rows="2" placeholder="что не рисовать: blurry, text, watermark">'+S.neg.replace(/</g,'&lt;')+'</textarea><div class="note">Работает при CFG больше 1. У turbo-моделей обычно CFG = 1.</div></div>';
+ $('sheet').querySelectorAll('.ch button').forEach(b=>b.onclick=()=>{const k=b.dataset.k;S[k]=k==='ar'?b.dataset.v:+b.dataset.v;persist();sheet();summary()});
+ $('st').oninput=e=>{S.steps=+e.target.value;$('stv').textContent=S.steps;persist();summary()};
+ $('cf').oninput=e=>{S.cfg=+e.target.value;$('cfv').textContent=S.cfg;persist()};
+ $('sd').oninput=e=>{S.seed=e.target.value.replace(/\D/g,'').slice(0,10);persist()};
+ $('ng').oninput=e=>{S.neg=e.target.value;persist()};
+ $('rs').onclick=()=>{Object.assign(S,{ar:'1:1',base:768,n:1,steps:null,cfg:null,seed:'',neg:''});persist();sheet();summary()};
+}
+const openS=v=>{if(v)sheet();$('ov').style.display=$('sheet').style.display=v?'block':'none'};
+$('cfgb').onclick=$('sum').onclick=()=>openS(true);$('ov').onclick=()=>openS(false);
+// ---- чат
 const ta=$('p');ta.oninput=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,120)+'px'};
 function el(c,t){const d=document.createElement('div');d.className=c;if(t)d.textContent=t;$('chat').appendChild(d);$('chat').scrollTop=1e9;return d}
-async function gen(){
- const prompt=ta.value.trim();if(!prompt||busy)return;busy=true;$('go').disabled=true;
- ta.value='';ta.style.height='auto';$('hint').remove&&$('hint').remove();
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const stageRu={queued:'В очереди',preparing:'Подготовка',loading:'Загружаю модель',conditioning:'Разбираю описание',sampling:'Рисую',vae_decode:'Собираю картинку',encoding:'Сохраняю'};
+function setBusy(v){busy=v;$('go').textContent=v?'■':'↑'}
+function snap(){const[w,h]=dims(S);return{w,h,n:S.n,steps:S.steps,cfg:S.cfg,neg:S.neg.trim(),seed:S.seed!==''?+S.seed:Math.floor(Math.random()*2147483647)}}
+async function gen(text,P){
+ const prompt=(text??ta.value).trim();if(!prompt||busy)return;
+ if(text==null){ta.value='';ta.style.height='auto'}
+ const hint=$('hint');if(hint)hint.remove();
+ P=P||snap();setBusy(true);aborted=false;job=null;
  el('u',prompt);const a=el('a'),st=document.createElement('div');st.className='st';st.textContent='Отправляю…';
  const bar=document.createElement('div');bar.className='bar';const fill=document.createElement('i');bar.appendChild(fill);a.append(st,bar);
- const [w,h]=size.split('x').map(Number),t0=Date.now();
+ const t0=Date.now();
  try{
-  const r=await fetch('/sdcpp/v1/img_gen',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,width:w,height:h})});
-  if(!r.ok)throw new Error('HTTP '+r.status);
-  const job=await r.json();
+  const body={prompt,width:P.w,height:P.h,seed:P.seed,batch_count:P.n,output_format:'png'};
+  if(P.neg)body.negative_prompt=P.neg;
+  const sp={};if(P.steps)sp.sample_steps=P.steps;if(P.cfg!=null)sp.guidance={txt_cfg:P.cfg};
+  if(Object.keys(sp).length)body.sample_params=sp;
+  const r=await fetch('/sdcpp/v1/img_gen',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok)throw new Error('HTTP '+r.status+' '+(await r.text()).slice(0,200));
+  job=await r.json();
   for(;;){
-   await new Promise(s=>setTimeout(s,1500));
+   await sleep(1500);
    const j=await(await fetch('/sdcpp/v1/jobs/'+job.id,{cache:'no-store'})).json();
    const sec=Math.round((Date.now()-t0)/1000),pr=j.progress||{};
-   if(j.status==='completed'){
-    const img=j.result.images[0],fmt=j.result.output_format||'png';
-    a.textContent='';const im=new Image();im.src='data:image/'+(fmt==='jpg'?'jpeg':fmt)+';base64,'+img.b64_json;a.appendChild(im);
-    const m=document.createElement('div');m.className='m';m.innerHTML='<span>'+sec+' с</span>';
-    const b=document.createElement('button');b.textContent='💾 Сохранить';
-    b.onclick=()=>{if(window.Android){b.textContent=window.Android.save(img.b64_json,fmt)}else{const x=document.createElement('a');x.href=im.src;x.download='image.'+fmt;x.click()}};
-    m.appendChild(b);a.appendChild(m);break}
-   if(j.status==='failed'||j.status==='cancelled')throw new Error((j.error&&(j.error.message||JSON.stringify(j.error)))||j.status);
+   if(j.status==='completed'){done(a,j.result,P,sec,prompt);break}
+   if(j.status==='cancelled'||aborted){a.innerHTML='<div class="st">Отменено</div>';break}
+   if(j.status==='failed')throw new Error((j.error&&(j.error.message||JSON.stringify(j.error)))||'failed');
    let t=j.status==='queued'?'В очереди':(stageRu[pr.stage]||'Работаю');
    if(pr.stage==='sampling'&&pr.total){t+=' '+pr.completed+'/'+pr.total;fill.style.width=(8+90*pr.completed/pr.total)+'%'}
    st.textContent=t+' · '+sec+' с';$('chat').scrollTop=1e9;
   }
- }catch(e){a.textContent='Ошибка: '+e.message}
- busy=false;$('go').disabled=false;$('chat').scrollTop=1e9;
+ }catch(e){a.innerHTML='';const d=document.createElement('div');d.className='err';d.textContent='Ошибка: '+e.message;a.appendChild(d)}
+ finally{setBusy(false);job=null;$('chat').scrollTop=1e9}
 }
-$('go').onclick=gen;$('nw').onclick=()=>location.reload();
+function done(a,res,P,sec,prompt){
+ const fmt=res.output_format||'png',imgs=res.images||[];a.textContent='';
+ const g=document.createElement('div');g.className='grid n'+imgs.length;
+ imgs.forEach((x,i)=>{const c=document.createElement('div');c.className='cell';
+  const im=new Image();im.src='data:image/'+(fmt==='jpg'?'jpeg':fmt)+';base64,'+x.b64_json;c.appendChild(im);
+  const b=document.createElement('button');b.className='sv';b.textContent='💾 Сохранить';
+  b.onclick=()=>{if(window.Android){b.textContent=window.Android.save(x.b64_json,fmt)}else{const l=document.createElement('a');l.href=im.src;l.download='image.'+fmt;l.click()}};
+  c.appendChild(b);g.appendChild(c)});
+ a.appendChild(g);
+ const m=document.createElement('div');m.className='m';
+ m.innerHTML='<span>'+P.w+'×'+P.h+(P.steps?' · '+P.steps+' ш.':'')+' · seed '+P.seed+' · '+sec+' с</span>';
+ const again=document.createElement('button');again.textContent='↻ Ещё';
+ again.onclick=()=>gen(prompt,Object.assign({},P,{seed:Math.floor(Math.random()*2147483647)}));
+ const cp=document.createElement('button');cp.textContent='✎ В поле';cp.onclick=()=>{ta.value=prompt;ta.oninput();ta.focus()};
+ m.append(again,cp);a.appendChild(m);
+}
+async function cancel(){aborted=true;if(job){try{await fetch('/sdcpp/v1/jobs/'+job.id+'/cancel',{method:'POST'})}catch(e){}}}
+$('go').onclick=()=>busy?cancel():gen();
+$('nw').onclick=()=>location.reload();
+summary();
+// значения по умолчанию и лимиты берём с сервера
+fetch('/sdcpp/v1/capabilities',{cache:'no-store'}).then(r=>r.json()).then(c=>{
+ const d=(c.defaults_by_mode&&c.defaults_by_mode.img_gen)||c.defaults||{},sp=d.sample_params||{};
+ DEF.steps=sp.sample_steps??d.steps??null;DEF.cfg=(sp.guidance&&sp.guidance.txt_cfg)??d.cfg_scale??null;
+ const l=c.limits||{};if(l.min_width)LIM.min=Math.max(64,l.min_width);if(l.max_width)LIM.max=l.max_width;
+ const mx=Math.min(l.max_batch_count||4,4);if(S.n>mx)S.n=mx;summary();
+}).catch(()=>{});
 </script></body></html>

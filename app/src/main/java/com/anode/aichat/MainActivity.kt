@@ -174,7 +174,7 @@ class MainActivity : AppCompatActivity() {
                     val target = url
                     if (type == "image") {
                         // своя страница на русском; baseUrl = адрес туннеля, чтобы запросы шли без CORS
-                        val html = assets.open("image.html").bufferedReader().readText()
+                        val html = assets.open("image.html").bufferedReader().readText().replace("__MODEL__", model)
                         runOnUiThread { msg.text = "Открываю генератор…\n$model"; web.loadDataWithBaseURL("$target/", html, "text/html", "utf-8", null) }
                     } else {
                         runOnUiThread { msg.text = "Открываю чат…\n$model"; web.loadUrl(target) }
