@@ -3,7 +3,12 @@ package com.anode.aichat
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
+import android.content.ContentValues
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
 import android.os.Bundle
 import android.view.View
 import android.webkit.*
@@ -85,6 +90,7 @@ class MainActivity : AppCompatActivity() {
         web.setDownloadListener { url, _, _, _, _ ->
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         }
+        web.addJavascriptInterface(Bridge(), "Android")
         retry.setOnClickListener { connect() }
         connect()
     }
@@ -97,13 +103,36 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun readConfig(): Pair<String, String> {
+    // Мост для кнопки «Сохранить» на странице генерации картинок
+    inner class Bridge {
+        @JavascriptInterface
+        fun save(b64: String, fmt: String): String = try {
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            val ext = if (fmt == "jpeg") "jpg" else fmt
+            val name = "ai_${System.currentTimeMillis()}.$ext"
+            if (Build.VERSION.SDK_INT >= 29) {
+                val v = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/" + if (ext == "jpg") "jpeg" else ext)
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/AI")
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!
+                contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+            } else {
+                val dir = getExternalFilesDir(Environment.DIRECTORY_PICTURES)!!
+                java.io.File(dir, name).writeBytes(bytes)
+            }
+            "✅ Сохранено в Галерею"
+        } catch (e: Exception) { "Ошибка сохранения" }
+    }
+
+    private fun readConfig(): Triple<String, String, String> {
         val c = URL("$configUrl?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection
         c.connectTimeout = 10000; c.readTimeout = 10000
         c.useCaches = false
         c.setRequestProperty("Cache-Control", "no-cache")
         val j = JSONObject(c.inputStream.bufferedReader().readText())
-        return Pair(j.getString("url"), j.optString("model", ""))
+        return Triple(j.getString("url"), j.optString("model", ""), j.optString("type", "chat"))
     }
 
     private fun connect() {
@@ -115,6 +144,7 @@ class MainActivity : AppCompatActivity() {
                 val cfg0 = readConfig()
                 var url = cfg0.first
                 var model = cfg0.second
+                var type = cfg0.third
                 var ready = false
                 var lastErr = ""
                 val maxTries = 300
@@ -122,7 +152,7 @@ class MainActivity : AppCompatActivity() {
                     val info = "Модель загружается…\n$model\n[$i/$maxTries] $lastErr"
                     runOnUiThread { msg.text = info }
                     try {
-                        val h = URL("$url/health").openConnection() as HttpURLConnection
+                        val h = URL(if (type == "image") "$url/" else "$url/health").openConnection() as HttpURLConnection
                         h.connectTimeout = 5000; h.readTimeout = 5000
                         h.useCaches = false
                         val code = h.responseCode
@@ -135,15 +165,20 @@ class MainActivity : AppCompatActivity() {
                     if (i % 3 == 0) {
                         try {
                             val cfg = readConfig()
-                            if (cfg.first != url) { url = cfg.first; model = cfg.second; lastErr = "новый адрес" }
+                            if (cfg.first != url) { url = cfg.first; model = cfg.second; type = cfg.third; lastErr = "новый адрес" }
                         } catch (_: Exception) {}
                     }
                     Thread.sleep(3000)
                 }
                 if (ready) {
-                    val opening = "Открываю чат…\n$model"
                     val target = url
-                    runOnUiThread { msg.text = opening; web.loadUrl(target) }
+                    if (type == "image") {
+                        // своя страница на русском; baseUrl = адрес туннеля, чтобы запросы шли без CORS
+                        val html = assets.open("image.html").bufferedReader().readText()
+                        runOnUiThread { msg.text = "Открываю генератор…\n$model"; web.loadDataWithBaseURL("$target/", html, "text/html", "utf-8", null) }
+                    } else {
+                        runOnUiThread { msg.text = "Открываю чат…\n$model"; web.loadUrl(target) }
+                    }
                 } else showError("Сервер не отвечает ($lastErr). Проверьте workflow «Run AI» в GitHub.")
             } catch (e: Exception) {
                 showError("Не удалось получить адрес сервера (${e.javaClass.simpleName}). Запустите workflow «Run AI».")
