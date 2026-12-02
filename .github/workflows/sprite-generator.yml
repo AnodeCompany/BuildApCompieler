@@ -1,0 +1,52 @@
+name: SPRITE GENERATOR
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SD_REF: master-1172-d3400ce
+      MODEL_REPO: Reallexi-llc/Lexi-Images-v1-pixel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+
+      - name: Build sd-cli for Android arm64 (NDK)
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"; echo "NDK=$NDK"
+          git clone -q https://github.com/leejet/stable-diffusion.cpp sdsrc
+          cd sdsrc && git checkout -q "$SD_REF" && git submodule update --init --recursive -q
+          cmake -S . -B build \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+            -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON \
+            -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod
+          cmake --build build -j"$(nproc)" --config Release
+          BIN=$(find build -type f \( -name sd-cli -o -name sd \) | head -1)
+          [ -n "$BIN" ] || { echo "::error::sd-cli не найден"; find build -type f -perm -u+x | head -20; exit 1; }
+          echo "binary: $BIN"; file "$BIN" || true
+          cp "$BIN" ../sprite/src/main/jniLibs/arm64-v8a/libsd.so
+
+      - name: Download Lexi Pixel GGUF
+        run: |
+          P=$(curl -fsSL --retry 5 "https://huggingface.co/api/models/$MODEL_REPO/tree/main?recursive=1" | jq -r '.[].path' | grep -E '\.gguf$' | head -1)
+          [ -n "$P" ] || { echo "::error::gguf не найден в $MODEL_REPO"; exit 1; }
+          echo "model file: $P"
+          curl -fL --retry 5 --retry-delay 5 -o sprite/src/main/assets/model.gguf "https://huggingface.co/$MODEL_REPO/resolve/main/$P"
+          ls -lh sprite/src/main/assets/
+
+      - run: gradle :sprite:assembleDebug --no-daemon
+      - run: cp sprite/build/outputs/apk/debug/sprite-debug.apk SpriteGenerator.apk && ls -lh SpriteGenerator.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: SpriteGenerator-apk, path: SpriteGenerator.apk, compression-level: 0 }
+      - name: Publish release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete sprite --yes --cleanup-tag || true
+          gh release create sprite SpriteGenerator.apk --title "Sprite Generator (offline)" --notes "Офлайн-APK: Lexi Pixel GGUF + stable-diffusion.cpp"
