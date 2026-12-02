@@ -15,6 +15,7 @@ on:
           - qwen3-coder-30b-q3   # [КОДЕР] Qwen3 Coder 30B MoE Q3 — ~12.7 ГБ, впритык
           - qwen36-35b-a3b-q3    # [КОДЕР] Qwen3.6 35B MoE (3B активных) IQ3_XXS — ~14 ГБ, впритык, чуть swap
           - glm47-flash-q3       # [КОДЕР] GLM-4.7-Flash 30B MoE Q3 — ~14 ГБ, чуть swap
+          - kat-coder-apex       # [КОДЕР] KAT-Coder V2.5 (Qwen3.6-35B-A3B) APEX-dynamic — ~12 ГБ
           - gpt-oss-20b          # [МОНСТР] OpenAI gpt-oss 20B MoE (MXFP4) — ~12 ГБ, с размышлениями
       uncensored:
         description: 'Без цензуры (работает только для qwen35-9b и qwen35-4b)'
@@ -60,6 +61,18 @@ jobs:
       CTX_IN: ${{ inputs.ctx || '16384' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Restore last used config (scheduled runs)
+        if: ${{ github.event_name == 'schedule' }}
+        run: |
+          if git fetch --depth=1 origin tunnel 2>/dev/null && git show FETCH_HEAD:config.json > last.json 2>/dev/null; then
+            echo "restoring last config:"; cat last.json
+            for pair in MODEL_KEY:model UNC:uncensored KV:kv_cache CTX_IN:ctx THINKING:thinking; do
+              V=$(jq -r ".${pair#*:} // empty" last.json)
+              [ -n "$V" ] && echo "${pair%%:*}=$V" >> $GITHUB_ENV
+            done
+          else
+            echo "no saved config, using defaults"
+          fi
       - name: Free disk and add swap (for big models)
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
@@ -78,6 +91,7 @@ jobs:
             qwen3-coder-30b-q3)   M="unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF:UD-IQ3_XXS" ;;
             qwen36-35b-a3b-q3)    M="bartowski/Qwen_Qwen3.6-35B-A3B-GGUF:IQ3_XXS" ;;
             glm47-flash-q3)       M="bartowski/zai-org_GLM-4.7-Flash-GGUF:Q3_K_M" ;;
+            kat-coder-apex)       M="Myric/KAT-Coder-V2.5-Dev-APEX-GGUF|KAT-Coder-V2.5-Dev-APEX-dynamic.gguf" ;;
             gpt-oss-20b)          M="ggml-org/gpt-oss-20b-GGUF" ;;
             *) echo "unknown model"; exit 1 ;;
           esac
@@ -87,7 +101,7 @@ jobs:
           echo "MODEL=$M" >> $GITHUB_ENV
           echo "Model: $M"
       - name: Cache model
-        if: ${{ !(startsWith(env.MODEL_KEY, 'qwen3-30b') || startsWith(env.MODEL_KEY, 'qwen3-coder-30b') || startsWith(env.MODEL_KEY, 'gpt-oss') || startsWith(env.MODEL_KEY, 'glm') || startsWith(env.MODEL_KEY, 'qwen36')) }}
+        if: ${{ !(startsWith(env.MODEL_KEY, 'qwen3-30b') || startsWith(env.MODEL_KEY, 'qwen3-coder-30b') || startsWith(env.MODEL_KEY, 'gpt-oss') || startsWith(env.MODEL_KEY, 'glm') || startsWith(env.MODEL_KEY, 'qwen36') || startsWith(env.MODEL_KEY, 'kat')) }}
         uses: actions/cache@v4
         with:
           path: ~/.cache/llama.cpp
@@ -139,7 +153,8 @@ jobs:
           git checkout --orphan tunnel
           git rm -rf . -q
           echo "{\"url\":\"$TUNNEL\",\"model\":\"$MODEL_KEY\"}" > tunnel.json
-          git add tunnel.json && git commit -qm "tunnel $TUNNEL ($MODEL_KEY)"
+          jq -n --arg model "$MODEL_KEY" --arg uncensored "$UNC" --arg kv_cache "$KV" --arg ctx "$CTX_IN" --arg thinking "$THINKING" '{model:$model,uncensored:$uncensored,kv_cache:$kv_cache,ctx:$ctx,thinking:$thinking}' > config.json
+          git add tunnel.json config.json && git commit -qm "tunnel $TUNNEL ($MODEL_KEY)"
           git push -f origin tunnel
       - name: Remove GitHub credentials (safety before loading third-party model)
         run: |
@@ -152,7 +167,11 @@ jobs:
           CTX=$CTX_IN; KVARGS=""
           if [ "$KV" != "f16" ]; then KVARGS="-fa on -ctk $KV -ctv $KV"; fi
           echo "ctx=$CTX kv=$KV"
-          nohup $LLAMA/llama-server -hf "$MODEL" --jinja -c $CTX -np 1 $KVARGS \
+          case "$MODEL" in
+            *"|"*) HFARGS="-hf ${MODEL%%|*} -hff ${MODEL##*|}" ;;
+            *)     HFARGS="-hf $MODEL" ;;
+          esac
+          nohup $LLAMA/llama-server $HFARGS --jinja -c $CTX -np 1 $KVARGS \
             --chat-template-kwargs "$KW" \
             --host 127.0.0.1 --port 8080 -t 4 > server.log 2>&1 &
           for i in $(seq 1 150); do
