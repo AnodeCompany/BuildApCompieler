@@ -1,15 +1,29 @@
 name: SPRITE GENERATOR
 on:
   workflow_dispatch:
+    inputs:
+      quant:
+        description: 'Квантование модели (SD-Turbo, 1.3B параметров): q8_0 — почти без потерь (~1.4 ГБ), q5_0 — баланс (~0.9 ГБ), q4_0 — минимум размера (~0.7 ГБ), f16 — без квантования (~2.6 ГБ)'
+        type: choice
+        default: q8_0
+        options:
+          - q8_0
+          - q5_0
+          - q4_0
+          - f16
 permissions:
   contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       SD_REF: master-1172-d3400ce
-      MODEL_REPO: Reallexi-llc/Lexi-Images-v1-pixel
+      MODEL_REPO: stabilityai/sd-turbo
+      MODEL_FILE_RE: '^sd_turbo\.safetensors$'
+      MODEL_NAME: SD-Turbo
+      MODEL_PARAMS: 1.3B
+      QUANT: ${{ inputs.quant || 'q8_0' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -17,11 +31,24 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.7' }
 
+      - name: Fetch stable-diffusion.cpp
+        run: |
+          git clone -q https://github.com/leejet/stable-diffusion.cpp sdsrc
+          cd sdsrc && git checkout -q "$SD_REF" && git submodule update --init --recursive -q
+
+      - name: Build sd-cli for host (to quantize the model)
+        run: |
+          cd sdsrc
+          cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF
+          cmake --build build-host -j"$(nproc)" --config Release
+          BIN=$(find build-host -type f \( -name sd-cli -o -name sd \) | head -1)
+          [ -n "$BIN" ] || { echo "::error::host sd-cli не найден"; exit 1; }
+          echo "HOST_SD=$PWD/$BIN" >> $GITHUB_ENV
+
       - name: Build sd-cli for Android arm64 (NDK)
         run: |
           NDK="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"; echo "NDK=$NDK"
-          git clone -q https://github.com/leejet/stable-diffusion.cpp sdsrc
-          cd sdsrc && git checkout -q "$SD_REF" && git submodule update --init --recursive -q
+          cd sdsrc
           cmake -S . -B build \
             -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
@@ -31,15 +58,21 @@ jobs:
           BIN=$(find build -type f \( -name sd-cli -o -name sd \) | head -1)
           [ -n "$BIN" ] || { echo "::error::sd-cli не найден"; find build -type f -perm -u+x | head -20; exit 1; }
           echo "binary: $BIN"; file "$BIN" || true
+          mkdir -p ../sprite/src/main/jniLibs/arm64-v8a
           cp "$BIN" ../sprite/src/main/jniLibs/arm64-v8a/libsd.so
 
-      - name: Download Lexi Pixel GGUF
+      - name: Download ${{ env.MODEL_NAME }} and quantize to ${{ env.QUANT }}
         run: |
-          P=$(curl -fsSL --retry 5 "https://huggingface.co/api/models/$MODEL_REPO/tree/main?recursive=1" | jq -r '.[].path' | grep -E '\.gguf$' | head -1)
-          [ -n "$P" ] || { echo "::error::gguf не найден в $MODEL_REPO"; exit 1; }
+          P=$(curl -fsSL --retry 5 "https://huggingface.co/api/models/$MODEL_REPO/tree/main?recursive=1" | jq -r '.[].path' | grep -E "$MODEL_FILE_RE" | head -1)
+          [ -n "$P" ] || { echo "::error::файл модели не найден в $MODEL_REPO"; exit 1; }
           echo "model file: $P"
-          curl -fL --retry 5 --retry-delay 5 -o sprite/src/main/assets/model.gguf "https://huggingface.co/$MODEL_REPO/resolve/main/$P"
-          ls -lh sprite/src/main/assets/
+          curl -fL --retry 5 --retry-delay 5 -o src_model.safetensors "https://huggingface.co/$MODEL_REPO/resolve/main/$P"
+          mkdir -p sprite/src/main/assets
+          "$HOST_SD" -M convert -m src_model.safetensors -o sprite/src/main/assets/model.gguf --type "$QUANT" -v
+          rm -f src_model.safetensors
+          jq -n --arg name "$MODEL_NAME" --arg params "$MODEL_PARAMS" --arg quant "$(echo "$QUANT" | tr a-z A-Z)" \
+            '{name:$name,params:$params,quant:$quant}' > sprite/src/main/assets/model.json
+          cat sprite/src/main/assets/model.json; ls -lh sprite/src/main/assets/
 
       - run: gradle :sprite:assembleDebug --no-daemon
       - run: cp sprite/build/outputs/apk/debug/sprite-debug.apk SpriteGenerator.apk && ls -lh SpriteGenerator.apk
@@ -49,4 +82,5 @@ jobs:
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           gh release delete sprite --yes --cleanup-tag || true
-          gh release create sprite SpriteGenerator.apk --title "Sprite Generator (offline)" --notes "Офлайн-APK: Lexi Pixel GGUF + stable-diffusion.cpp"
+          gh release create sprite SpriteGenerator.apk --title "Sprite Generator (offline)" \
+            --notes "Офлайн-APK: ${MODEL_NAME} (${MODEL_PARAMS} параметров, квантование ${QUANT}) + stable-diffusion.cpp"

@@ -53,6 +53,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // {"name":"SD-Turbo","params":"1.3B","quant":"Q8_0"} — пишется воркфлоу при сборке
+        @JavascriptInterface
+        fun info(): String = try {
+            assets.open("model.json").bufferedReader().use { it.readText() }
+        } catch (e: Exception) { "{}" }
+
         @JavascriptInterface
         fun gen(prompt: String, w: Int, h: Int) {
             thread {
@@ -63,7 +69,7 @@ class MainActivity : AppCompatActivity() {
                     val th = minOf(Runtime.getRuntime().availableProcessors(), 6)
                     val cmd = listOf(
                         bin, "-m", model.path, "-p", prompt,
-                        "--cfg-scale", "1.0", "--steps", "4",
+                        "--cfg-scale", "1.0", "--steps", "4", "--sampling-method", "euler_a",
                         "-W", "$w", "-H", "$h", "-t", "$th",
                         "-s", "${(Math.random() * 1_000_000).toInt()}", "-o", out.path
                     )

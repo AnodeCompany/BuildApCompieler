@@ -18,10 +18,9 @@ on:
           - gigachat-lightning   # [РУССКИЙ] GigaChat 3.1 Lightning 10B MoE (1.8B активных) Q8_0 — ~11.4 ГБ, быстрая
           - gpt-oss-20b-unc-q4   # [UNCENSORED] gpt-oss 20B MoE Heretic NEO-CODE IQ4_NL — ~11.8 ГБ, код
           - gpt-oss-20b          # [МОНСТР] OpenAI gpt-oss 20B MoE (MXFP4) — ~12 ГБ, с размышлениями
-          - z-image-turbo        # [КАРТИНКИ] Z-Image Turbo Q4 — ~6.5 ГБ, 8 шагов, лучшее качество, понимает русский
-          - lexi-pixel           # [СПРАЙТЫ] Lexi Pixel (SD1.5, GGUF q8) — ~1 ГБ, пиксель-арт, 4 шага
-          - sd-turbo             # [КАРТИНКИ] SD Turbo — ~2 ГБ, 512x512, секунды
-          - sdxl-turbo           # [КАРТИНКИ] SDXL Turbo fp16 — ~7 ГБ, 512x512, баланс
+          - 'z-image-turbo (6B · Q4_K)'          # [КАРТИНКИ] Z-Image Turbo 6B (энкодер Qwen3-4B Q4_K_M) — ~6.5 ГБ, 8 шагов, понимает русский
+          - 'sd-turbo (1.3B · FP16)'             # [КАРТИНКИ] SD Turbo 1.3B — ~2 ГБ, 512x512, секунды
+          - 'sdxl-turbo (3.5B · FP16)'           # [КАРТИНКИ] SDXL Turbo 3.5B — ~7 ГБ, 512x512, баланс
       uncensored:
         description: 'Без цензуры (работает только для qwen35-9b и qwen35-4b)'
         type: boolean
@@ -69,6 +68,8 @@ jobs:
       SD_DIR: /home/runner/sdcpp
     steps:
       - uses: actions/checkout@v4
+      - name: Normalize model key (отрезаем подпись в скобках)
+        run: echo "MODEL_KEY=${MODEL_KEY%% *}" >> $GITHUB_ENV
       - name: Restore last used config (scheduled runs)
         if: ${{ github.event_name == 'schedule' }}
         run: |
@@ -110,7 +111,6 @@ jobs:
               DIFF="leejet/Z-Image-Turbo-GGUF|^z_image_turbo-Q4_K\.gguf$"
               LLM="unsloth/Qwen3-4B-Instruct-2507-GGUF|^Qwen3-4B-Instruct-2507-Q4_K_M\.gguf$"
               VAE="Comfy-Org/z_image_turbo|^split_files/vae/ae\.safetensors$" ;;
-            lexi-pixel)           IMG=true; CKPT="Reallexi-llc/Lexi-Images-v1-pixel|\\.gguf$" ;;
             sd-turbo)             IMG=true; CKPT="stabilityai/sd-turbo|^sd_turbo\.safetensors$" ;;
             sdxl-turbo)           IMG=true; CKPT="stabilityai/sdxl-turbo|^sd_xl_turbo_1\.0_fp16\.safetensors$" ;;
             *) echo "unknown model"; exit 1 ;;

@@ -22,16 +22,18 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--tx);fon
 #p{flex:1;max-height:120px;resize:none;border:0;background:none;color:var(--tx);font:inherit;outline:0;padding:8px 0}
 #go{width:38px;height:38px;border-radius:50%;border:0;background:var(--ac);color:var(--bg);font-size:18px;flex:none}
 #go:disabled{opacity:.4}
-#opt{display:flex;gap:6px;padding-top:4px}
+#opt{display:flex;gap:6px;padding-top:4px;flex-wrap:wrap;align-items:center}#opt span{color:var(--mut);font-size:12px}
+#sub{font-weight:400;font-size:12px;color:var(--mut);display:block}
 #opt button{border:1px solid var(--bd);background:none;color:var(--mut);border-radius:14px;padding:3px 10px;font:inherit;font-size:12px}
 #opt button.on{color:var(--tx);border-color:var(--tx)}
 </style></head><body>
-<div id="top"><span>Sprite Generator</span><button id="nw" title="Новый чат">＋</button></div>
+<div id="top"><span>Sprite Generator<small id="sub"></small></span><button id="nw" title="Новый чат">＋</button></div>
 <div id="chat"><div class="hint" id="hint"><b>Генератор спрайтов</b>Работает без интернета.<br>Пиши по-английски: «pixel art character, red knight»</div></div>
-<div id="ib"><div id="row"><textarea id="p" rows="1" placeholder="Опиши спрайт (English)" disabled></textarea><button id="go">↑</button></div><div id="opt"><button data-s="256x256">256</button><button data-s="384x384">384</button><button data-s="512x512" class="on">512</button></div></div>
+<div id="ib"><div id="row"><textarea id="p" rows="1" placeholder="Опиши спрайт (English)" disabled></textarea><button id="go">↑</button></div><div id="opt"><button data-s="256x256">256</button><button data-s="384x384">384</button><button data-s="512x512" class="on">512</button><span>·</span><span>пиксели:</span><button data-g="0" class="on">выкл</button><button data-g="32">32</button><button data-g="64">64</button><button data-g="128">128</button></div></div>
 <script>
 const $=id=>document.getElementById(id);let size='512x512',busy=true,cur=null,t0=0,tm=null;
-document.querySelectorAll('#opt button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#opt button').forEach(x=>x.classList.remove('on'));b.classList.add('on');size=b.dataset.s});
+let grid=0;
+document.querySelectorAll('#opt button').forEach(b=>b.onclick=()=>{const k=b.dataset.s?'s':'g';document.querySelectorAll('#opt button').forEach(x=>{if(!!x.dataset.s===!!b.dataset.s)x.classList.remove('on')});b.classList.add('on');if(k==='s')size=b.dataset.s;else grid=+b.dataset.g});
 const ta=$('p');ta.oninput=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,120)+'px'};
 function el(c,t){const d=document.createElement('div');d.className=c;if(t)d.textContent=t;$('chat').appendChild(d);$('chat').scrollTop=1e9;return d}
 const sysMsg=el('st','Подготовка…');
@@ -39,11 +41,23 @@ function onStatus(t){sysMsg.textContent=t}
 function onReady(){sysMsg.remove();busy=false;$('go').disabled=false;ta.disabled=false}
 function stop(){busy=false;$('go').disabled=false;clearInterval(tm);$('chat').scrollTop=1e9}
 function onProg(i,n){if(cur){cur.fill.style.width=(8+90*i/n)+'%';cur.n=i+'/'+n}}
-function onDone(b64,sec){
- const a=cur.a;a.textContent='';const im=new Image();im.src='data:image/png;base64,'+b64;a.appendChild(im);
- const m=document.createElement('div');m.className='m';m.innerHTML='<span>'+sec+' с</span>';
+function pixelate(b64,g,cb){
+ if(!g)return cb(b64);const im=new Image();
+ im.onload=()=>{const W=im.width,H=im.height,gh=Math.max(1,Math.round(g*H/W));
+  const c=document.createElement('canvas');c.width=g;c.height=gh;const x=c.getContext('2d');
+  x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(im,0,0,g,gh);
+  const d=x.getImageData(0,0,g,gh),p=d.data,k=255/7;
+  for(let i=0;i<p.length;i+=4){p[i]=Math.round(p[i]/k)*k;p[i+1]=Math.round(p[i+1]/k)*k;p[i+2]=Math.round(p[i+2]/k)*k}
+  x.putImageData(d,0,0);
+  const o=document.createElement('canvas');o.width=W;o.height=H;const y=o.getContext('2d');
+  y.imageSmoothingEnabled=false;y.drawImage(c,0,0,W,H);cb(o.toDataURL('image/png').split(',')[1])};
+ im.onerror=()=>cb(b64);im.src='data:image/png;base64,'+b64}
+function onDone(raw,sec){
+ const a=cur.a,g=grid;pixelate(raw,g,b64=>{
+ a.textContent='';const im=new Image();im.src='data:image/png;base64,'+b64;im.style.imageRendering='pixelated';a.appendChild(im);
+ const m=document.createElement('div');m.className='m';m.innerHTML='<span>'+sec+' с'+(g?' · '+g+'px':'')+'</span>';
  const b=document.createElement('button');b.textContent='💾 Сохранить';b.onclick=()=>{b.textContent=Android.save(b64)};
- m.appendChild(b);a.appendChild(m);stop()}
+ m.appendChild(b);a.appendChild(m);stop()})}
 function onErr(t){if(cur&&cur.a.isConnected){cur.a.textContent=t}else{sysMsg.textContent=t;sysMsg.isConnected||$('chat').appendChild(sysMsg)}stop()}
 function gen(){
  const prompt=ta.value.trim();if(!prompt||busy)return;busy=true;$('go').disabled=true;
@@ -52,7 +66,8 @@ function gen(){
  const bar=document.createElement('div');bar.className='bar';const fill=document.createElement('i');bar.appendChild(fill);a.append(st,bar);
  cur={a,fill,n:''};t0=Date.now();
  tm=setInterval(()=>{st.textContent=(cur.n?'Рисую '+cur.n:'Загружаю модель…')+' · '+Math.round((Date.now()-t0)/1000)+' с'},500);
- const [w,hh]=size.split('x').map(Number);Android.gen(prompt,w,hh)}
+ const [w,hh]=size.split('x').map(Number);Android.gen('pixel art, 16-bit game sprite, '+prompt+', clean outlines, flat colors, simple background',w,hh)}
 $('go').onclick=gen;$('nw').onclick=()=>location.reload();
+try{const i=JSON.parse(Android.info());if(i.name)$('sub').textContent=i.name+' · '+i.params+' параметров · '+i.quant}catch(e){}
 Android.init();
 </script></body></html>
