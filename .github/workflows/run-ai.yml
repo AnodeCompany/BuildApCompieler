@@ -180,7 +180,7 @@ jobs:
           case "$MODEL_KEY" in
             z-image-turbo)
               D=$(fetch "$DIFF"); L=$(fetch "$LLM"); V=$(fetch "$VAE")
-              ARGS="--diffusion-model $D --llm $L --vae $V --cfg-scale 1.0 --steps 8" ;;
+              ARGS="--diffusion-model $D --llm $L --vae $V --cfg-scale 1.0 --steps 5" ;;
             *)
               C=$(fetch "$CKPT"); ARGS="-m $C --cfg-scale 1.0 --steps 4" ;;
           esac

@@ -156,7 +156,7 @@ class MainActivity : AppCompatActivity() {
                         h.connectTimeout = 5000; h.readTimeout = 5000
                         h.useCaches = false
                         val code = h.responseCode
-                        if (code == 200) { ready = true; break }
+                        if (code == 200 || (type == "image" && code > 0)) { ready = true; break }
                         lastErr = "HTTP $code"
                     } catch (e: Exception) {
                         lastErr = e.javaClass.simpleName
