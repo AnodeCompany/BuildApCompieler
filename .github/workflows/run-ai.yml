@@ -176,6 +176,9 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=$LLAMA:$LD_LIBRARY_PATH
           if [ "$THINKING" = "true" ]; then KW='{"enable_thinking":true}'; else KW='{"enable_thinking":false}'; fi
+          case "$MODEL_KEY" in
+            gpt-oss*) if [ "$THINKING" = "true" ]; then KW='{"reasoning_effort":"medium"}'; else KW='{"reasoning_effort":"low"}'; fi ;;
+          esac
           CTX=$CTX_IN; KVARGS=""
           if [ "$KV" != "f16" ]; then KVARGS="-fa on -ctk $KV -ctv $KV"; fi
           echo "ctx=$CTX kv=$KV"
