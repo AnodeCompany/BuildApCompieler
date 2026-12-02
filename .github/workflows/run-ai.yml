@@ -111,16 +111,27 @@ jobs:
           curl -fsSL --retry 5 --retry-delay 5 -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
           chmod +x cloudflared
           URL=""
-          for attempt in 1 2 3 4; do
+          for attempt in 1 2 3 4 5; do
             pkill cloudflared || true
-            nohup ./cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:8080 > tunnel.log 2>&1 &
-            for i in $(seq 1 30); do
+            if [ $((attempt % 2)) -eq 1 ]; then PROTO=auto; else PROTO=http2; fi
+            echo "cloudflared attempt $attempt (protocol=$PROTO)"
+            nohup ./cloudflared tunnel --no-autoupdate --protocol $PROTO --url http://127.0.0.1:8080 > tunnel.log 2>&1 &
+            for i in $(seq 1 25); do
               URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' tunnel.log | head -1); [ -n "$URL" ] && break; sleep 2
             done
             [ -n "$URL" ] && break
-            echo "tunnel attempt $attempt failed:"; tail -15 tunnel.log; sleep 5
+            echo "--- attempt $attempt failed, log tail:"; tail -8 tunnel.log; sleep $((attempt * 10))
           done
-          [ -n "$URL" ] || { cat tunnel.log; exit 1; }
+          if [ -z "$URL" ]; then
+            echo "cloudflared failed, fallback: localhost.run via ssh"
+            pkill cloudflared || true
+            nohup ssh -o StrictHostKeyChecking=no -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -R 80:127.0.0.1:8080 nokey@localhost.run > ssh.log 2>&1 &
+            for i in $(seq 1 30); do
+              URL=$(grep -o 'https://[a-z0-9]*\.lhr\.life' ssh.log | head -1); [ -n "$URL" ] && break; sleep 2
+            done
+            [ -n "$URL" ] || { echo "--- ssh log:"; cat ssh.log; exit 1; }
+          fi
+          echo "tunnel: $URL"
           echo "TUNNEL=$URL" >> $GITHUB_ENV
       - name: Publish tunnel URL for the app
         run: |
