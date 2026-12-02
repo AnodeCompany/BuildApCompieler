@@ -142,47 +142,20 @@ jobs:
           tar xzf *.tar.gz
           BIN=$(find $PWD -name llama-server -type f | head -1)
           echo "LLAMA=$(dirname "$BIN")" >> $GITHUB_ENV
-      - name: "[img] Resolve sd.cpp commit"
+      - name: "[img] Install sd.cpp (prebuilt, без компиляции)"
         if: ${{ env.IMG == 'true' }}
-        id: sha
+        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
-          SHA=$(git ls-remote https://github.com/leejet/stable-diffusion.cpp "$SD_REF" | head -1 | cut -f1)
-          [ -n "$SHA" ] || { echo "ref '$SD_REF' not found"; exit 1; }
-          echo "sha=$SHA" >> $GITHUB_OUTPUT
-      - name: "[img] Cache sd-server build"
-        if: ${{ env.IMG == 'true' }}
-        id: cache-bin
-        uses: actions/cache@v4
-        with:
-          path: ${{ env.SD_DIR }}
-          key: sdcpp-build-v1-${{ steps.sha.outputs.sha }}
-      - name: "[img] Setup Node (Web UI build)"
-        if: ${{ env.IMG == 'true' && steps.cache-bin.outputs.cache-hit != 'true' }}
-        uses: actions/setup-node@v4
-        with: { node-version: '22' }
-      - name: "[img] Build sd-server (CPU)"
-        if: ${{ env.IMG == 'true' && steps.cache-bin.outputs.cache-hit != 'true' }}
-        run: |
-          npm install -g pnpm
-          git clone --recursive https://github.com/leejet/stable-diffusion.cpp src
-          cd src
-          git checkout "${{ steps.sha.outputs.sha }}"
-          git submodule update --init --recursive
-          COMMON="-DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON"
-          if cmake -S . -B build $COMMON -DSD_SERVER_BUILD_FRONTEND=ON && cmake --build build --config Release -j4; then
-            echo "built with embedded Web UI"
-          else
-            echo "::warning::Сборка с Web UI не удалась, собираю без интерфейса (останется API)"
-            rm -rf build
-            cmake -S . -B build $COMMON -DSD_SERVER_BUILD_FRONTEND=OFF
-            cmake --build build --config Release -j4
-          fi
-          SERVER=$(find build -name sd-server -type f | head -1)
-          [ -n "$SERVER" ] || { echo "sd-server binary not found"; exit 1; }
-          mkdir -p "$SD_DIR"
-          cp "$SERVER" "$SD_DIR/sd-server"
-          find build -name '*.so*' -type f -exec cp {} "$SD_DIR/" \; || true
-          cd .. && rm -rf src
+          mkdir -p "$SD_DIR" && cd "$SD_DIR"
+          for i in 1 2 3 4 5; do
+            gh release download "$SD_REF" -R leejet/stable-diffusion.cpp --pattern 'sd-master-*-bin-Linux-Ubuntu-26.04-x86_64.zip' --clobber && break
+            echo "download failed, retry $i"; sleep 10
+          done
+          unzip -qo sd-master-*.zip && rm -f sd-master-*.zip
+          # бинарник собран под glibc 2.43 (Ubuntu 26.04), на раннере 24.04 запускаем его в контейнере
+          cp /usr/lib/x86_64-linux-gnu/libgomp.so.1 "$SD_DIR/"
+          docker pull -q ubuntu:26.04
+          chmod +x sd-server; ls "$SD_DIR" | head -5
       - name: "[img] Cache models"
         if: ${{ env.IMG == 'true' }}
         uses: actions/cache@v4
@@ -286,20 +259,17 @@ jobs:
       - name: "[img] Start sd-server"
         if: ${{ env.IMG == 'true' }}
         run: |
-          export LD_LIBRARY_PATH=$SD_DIR:$LD_LIBRARY_PATH
-          chmod +x "$SD_DIR/sd-server"
-          mkdir -p "$HOME/sdwork" && cd "$HOME/sdwork"
-          nohup "$SD_DIR/sd-server" $SD_ARGS --model-dir "$MODELS_DIR" \
-            --listen-ip 127.0.0.1 --listen-port 8080 --cors-origins "$TUNNEL" \
-            -t 4 > "$HOME/server.log" 2>&1 &
-          SRV=$!
+          docker run -d --name sd --network host \
+            -v "$SD_DIR:/sd:ro" -v "$MODELS_DIR:$MODELS_DIR:ro" -e LD_LIBRARY_PATH=/sd \
+            ubuntu:26.04 /sd/sd-server $SD_ARGS --model-dir "$MODELS_DIR" \
+            --listen-ip 127.0.0.1 --listen-port 8080 --cors-origins "$TUNNEL" -t 4
           for i in $(seq 1 60); do
             CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/ || true)
             [ "$CODE" != "000" ] && break
-            kill -0 $SRV 2>/dev/null || { tail -80 "$HOME/server.log"; exit 1; }
+            [ "$(docker inspect -f '{{.State.Running}}' sd)" = true ] || { docker logs sd | tail -80; exit 1; }
             sleep 5
           done
-          [ "$CODE" != "000" ] || { tail -80 "$HOME/server.log"; exit 1; }
+          [ "$CODE" != "000" ] || { docker logs sd | tail -80; exit 1; }
           echo "sd-server отвечает (HTTP $CODE)"; free -h
       - name: "[img] Warm-up"
         if: ${{ env.IMG == 'true' }}
@@ -307,6 +277,6 @@ jobs:
         run: |
           curl -s -m 1200 http://127.0.0.1:8080/v1/images/generations -H 'Content-Type: application/json' \
             -d '{"prompt":"a lovely cat","n":1,"size":"256x256"}' | jq -c '{created, bytes: (.data[0].b64_json | length)}' || true
-          free -h; tail -15 "$HOME/server.log"
+          free -h; docker logs sd | tail -15
       - name: Keep alive
         run: sleep 20400
