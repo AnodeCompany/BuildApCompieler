@@ -1,0 +1,58 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{--bg:#fff;--card:#f0f0f0;--tx:#111;--mut:#777;--ac:#111;--bd:#e2e2e2}
+@media(prefers-color-scheme:dark){:root{--bg:#0d0d0d;--card:#262626;--tx:#ececec;--mut:#8a8a8a;--ac:#ececec;--bd:#333}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:16px system-ui,sans-serif}
+#top{padding:12px 16px;font-weight:600;display:flex;justify-content:space-between;align-items:center}
+#top button{background:none;border:0;color:var(--mut);font-size:20px}
+#chat{flex:1;overflow-y:auto;padding:4px 14px 12px;display:flex;flex-direction:column;gap:18px}
+.hint{margin:auto;text-align:center;color:var(--mut);font-size:15px;padding:20px}
+.hint b{display:block;color:var(--tx);font-size:22px;margin-bottom:6px}
+.u{align-self:flex-end;max-width:85%;background:var(--card);padding:10px 14px;border-radius:18px;white-space:pre-wrap;word-break:break-word}
+.a{max-width:100%}
+.a img{width:100%;border-radius:14px;display:block}
+.a .m{color:var(--mut);font-size:13px;padding:6px 2px;display:flex;gap:14px;align-items:center}
+.a .m button{background:none;border:0;color:var(--mut);font:inherit;font-size:13px;padding:2px}
+.st{color:var(--mut);font-size:14px}
+.bar{height:3px;background:var(--bd);border-radius:2px;margin:8px 0;overflow:hidden}.bar i{display:block;height:100%;width:3%;background:var(--ac);transition:width .4s}
+#ib{margin:6px 12px 12px;border:1px solid var(--bd);border-radius:24px;background:var(--card);padding:8px 8px 8px 16px}
+#row{display:flex;gap:8px;align-items:flex-end}
+#p{flex:1;max-height:120px;resize:none;border:0;background:none;color:var(--tx);font:inherit;outline:0;padding:8px 0}
+#go{width:38px;height:38px;border-radius:50%;border:0;background:var(--ac);color:var(--bg);font-size:18px;flex:none}
+#go:disabled{opacity:.4}
+#opt{display:flex;gap:6px;padding-top:4px}
+#opt button{border:1px solid var(--bd);background:none;color:var(--mut);border-radius:14px;padding:3px 10px;font:inherit;font-size:12px}
+#opt button.on{color:var(--tx);border-color:var(--tx)}
+</style></head><body>
+<div id="top"><span>Sprite Generator</span><button id="nw" title="Новый чат">＋</button></div>
+<div id="chat"><div class="hint" id="hint"><b>Генератор спрайтов</b>Работает без интернета.<br>Пиши по-английски: «pixel art character, red knight»</div></div>
+<div id="ib"><div id="row"><textarea id="p" rows="1" placeholder="Опиши спрайт (English)" disabled></textarea><button id="go">↑</button></div><div id="opt"><button data-s="256x256">256</button><button data-s="384x384">384</button><button data-s="512x512" class="on">512</button></div></div>
+<script>
+const $=id=>document.getElementById(id);let size='512x512',busy=true,cur=null,t0=0,tm=null;
+document.querySelectorAll('#opt button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#opt button').forEach(x=>x.classList.remove('on'));b.classList.add('on');size=b.dataset.s});
+const ta=$('p');ta.oninput=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,120)+'px'};
+function el(c,t){const d=document.createElement('div');d.className=c;if(t)d.textContent=t;$('chat').appendChild(d);$('chat').scrollTop=1e9;return d}
+const sysMsg=el('st','Подготовка…');
+function onStatus(t){sysMsg.textContent=t}
+function onReady(){sysMsg.remove();busy=false;$('go').disabled=false;ta.disabled=false}
+function stop(){busy=false;$('go').disabled=false;clearInterval(tm);$('chat').scrollTop=1e9}
+function onProg(i,n){if(cur){cur.fill.style.width=(8+90*i/n)+'%';cur.n=i+'/'+n}}
+function onDone(b64,sec){
+ const a=cur.a;a.textContent='';const im=new Image();im.src='data:image/png;base64,'+b64;a.appendChild(im);
+ const m=document.createElement('div');m.className='m';m.innerHTML='<span>'+sec+' с</span>';
+ const b=document.createElement('button');b.textContent='💾 Сохранить';b.onclick=()=>{b.textContent=Android.save(b64)};
+ m.appendChild(b);a.appendChild(m);stop()}
+function onErr(t){if(cur&&cur.a.isConnected){cur.a.textContent=t}else{sysMsg.textContent=t;sysMsg.isConnected||$('chat').appendChild(sysMsg)}stop()}
+function gen(){
+ const prompt=ta.value.trim();if(!prompt||busy)return;busy=true;$('go').disabled=true;
+ ta.value='';ta.style.height='auto';const h=$('hint');h&&h.remove();
+ el('u',prompt);const a=el('a'),st=document.createElement('div');st.className='st';
+ const bar=document.createElement('div');bar.className='bar';const fill=document.createElement('i');bar.appendChild(fill);a.append(st,bar);
+ cur={a,fill,n:''};t0=Date.now();
+ tm=setInterval(()=>{st.textContent=(cur.n?'Рисую '+cur.n:'Загружаю модель…')+' · '+Math.round((Date.now()-t0)/1000)+' с'},500);
+ const [w,hh]=size.split('x').map(Number);Android.gen(prompt,w,hh)}
+$('go').onclick=gen;$('nw').onclick=()=>location.reload();
+Android.init();
+</script></body></html>

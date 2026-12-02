@@ -1,0 +1,113 @@
+package com.anode.sprite
+
+import android.annotation.SuppressLint
+import android.content.ContentValues
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
+import androidx.appcompat.app.AppCompatActivity
+import org.json.JSONObject
+import java.io.File
+import kotlin.concurrent.thread
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var web: WebView
+    private var started = false
+    private val model get() = File(filesDir, "model.gguf")
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        web = WebView(this)
+        setContentView(web)
+        web.settings.javaScriptEnabled = true
+        web.settings.domStorageEnabled = true
+        web.addJavascriptInterface(Bridge(), "Android")
+        web.loadUrl("file:///android_asset/index.html")
+    }
+
+    private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
+    private fun q(s: String) = JSONObject.quote(s)
+
+    inner class Bridge {
+        // первый запуск копирует модель из APK во внутреннюю память
+        @JavascriptInterface
+        fun init() {
+            if (started) return
+            started = true
+            thread {
+                try {
+                    val size = assets.openFd("model.gguf").use { it.length }
+                    if (!model.exists() || model.length() != size) {
+                        js("onStatus(${q("Первый запуск: распаковка модели…")})")
+                        assets.open("model.gguf").use { i -> model.outputStream().use { o -> i.copyTo(o, 1 shl 20) } }
+                    }
+                    js("onReady()")
+                } catch (e: Exception) {
+                    js("onErr(${q("Модель не распакована: " + e.message)})")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun gen(prompt: String, w: Int, h: Int) {
+            thread {
+                val t0 = System.currentTimeMillis()
+                try {
+                    val out = File(cacheDir, "o.png").also { it.delete() }
+                    val bin = File(applicationInfo.nativeLibraryDir, "libsd.so").path
+                    val th = minOf(Runtime.getRuntime().availableProcessors(), 6)
+                    val cmd = listOf(
+                        bin, "-m", model.path, "-p", prompt,
+                        "--cfg-scale", "1.0", "--steps", "4",
+                        "-W", "$w", "-H", "$h", "-t", "$th",
+                        "-s", "${(Math.random() * 1_000_000).toInt()}", "-o", out.path
+                    )
+                    val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
+                    val log = StringBuilder(); val line = StringBuilder()
+                    val prog = Regex("""\|\s*(\d+)/(\d+)\s*-""")
+                    p.inputStream.bufferedReader().use { r ->
+                        while (true) {
+                            val c = r.read(); if (c < 0) break
+                            if (c == '\r'.code || c == '\n'.code) {
+                                val s = line.toString(); line.setLength(0)
+                                if (s.isNotBlank()) { log.append(s).append('\n'); if (log.length > 1500) log.delete(0, log.length - 1500) }
+                                prog.find(s)?.let { js("onProg(${it.groupValues[1]},${it.groupValues[2]})") }
+                            } else line.append(c.toChar())
+                        }
+                    }
+                    p.waitFor()
+                    if (out.exists() && out.length() > 0) {
+                        val b64 = Base64.encodeToString(out.readBytes(), Base64.NO_WRAP)
+                        val sec = (System.currentTimeMillis() - t0) / 1000
+                        js("onDone(${q(b64)},$sec)")
+                    } else js("onErr(${q("Генерация не удалась:\n" + log.toString().takeLast(400))})")
+                } catch (e: Exception) {
+                    js("onErr(${q("Ошибка: " + e.message)})")
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun save(b64: String): String = try {
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            val name = "sprite_${System.currentTimeMillis()}.png"
+            if (Build.VERSION.SDK_INT >= 29) {
+                val v = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Sprites")
+                }
+                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v)!!
+                contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
+            } else {
+                File(getExternalFilesDir(Environment.DIRECTORY_PICTURES)!!, name).writeBytes(bytes)
+            }
+            "✅ Сохранено в Галерею"
+        } catch (e: Exception) { "Ошибка сохранения" }
+    }
+}
