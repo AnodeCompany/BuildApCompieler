@@ -67,8 +67,17 @@ class MainActivity : AppCompatActivity() {
                     val out = File(cacheDir, "o.png").also { it.delete() }
                     val bin = File(applicationInfo.nativeLibraryDir, "libsd.so").path
                     val th = minOf(Runtime.getRuntime().availableProcessors(), 6)
+                    // LoRA со стилем иконок (если лежит в assets/lora/*.safetensors)
+                    val loraDir = File(filesDir, "lora").also { it.mkdirs() }
+                    var lora = ""
+                    (assets.list("lora") ?: emptyArray()).filter { it.endsWith(".safetensors") }.forEach { n ->
+                        val f = File(loraDir, n)
+                        if (!f.exists()) assets.open("lora/$n").use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                        lora += "<lora:${n.removeSuffix(".safetensors")}:1> "
+                    }
+                    val full = lora + "game item icon, " + prompt + ", black outline, white background"
                     val cmd = listOf(
-                        bin, "-m", model.path, "-p", prompt,
+                        bin, "-m", model.path, "-p", full, "--lora-model-dir", loraDir.path,
                         "--cfg-scale", "1.0", "--steps", "4", "--sampling-method", "euler_a",
                         "-W", "$w", "-H", "$h", "-t", "$th",
                         "-s", "${(Math.random() * 1_000_000).toInt()}", "-o", out.path

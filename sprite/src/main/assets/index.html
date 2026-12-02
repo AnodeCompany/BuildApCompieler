@@ -29,11 +29,11 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--tx);fon
 </style></head><body>
 <div id="top"><span>Sprite Generator<small id="sub"></small></span><button id="nw" title="Новый чат">＋</button></div>
 <div id="chat"><div class="hint" id="hint"><b>Генератор спрайтов</b>Работает без интернета.<br>Пиши по-английски: «pixel art character, red knight»</div></div>
-<div id="ib"><div id="row"><textarea id="p" rows="1" placeholder="Опиши спрайт (English)" disabled></textarea><button id="go">↑</button></div><div id="opt"><button data-s="256x256">256</button><button data-s="384x384">384</button><button data-s="512x512" class="on">512</button><span>·</span><span>пиксели:</span><button data-g="0" class="on">выкл</button><button data-g="32">32</button><button data-g="64">64</button><button data-g="128">128</button></div></div>
+<div id="ib"><div id="row"><textarea id="p" rows="1" placeholder="Опиши спрайт (English)" disabled></textarea><button id="go">↑</button></div><div id="opt"><span>размер:</span><button data-s="64" >64×64</button><button data-s="128" class="on">128×128</button><span>·</span><button data-g="1" class="on">прозрачный фон</button></div></div>
 <script>
-const $=id=>document.getElementById(id);let size='512x512',busy=true,cur=null,t0=0,tm=null;
-let grid=0;
-document.querySelectorAll('#opt button').forEach(b=>b.onclick=()=>{const k=b.dataset.s?'s':'g';document.querySelectorAll('#opt button').forEach(x=>{if(!!x.dataset.s===!!b.dataset.s)x.classList.remove('on')});b.classList.add('on');if(k==='s')size=b.dataset.s;else grid=+b.dataset.g});
+const $=id=>document.getElementById(id);let size=128,busy=true,cur=null,t0=0,tm=null;
+let bg=true;
+document.querySelectorAll('#opt button').forEach(b=>b.onclick=()=>{if(b.dataset.s){document.querySelectorAll('#opt button[data-s]').forEach(x=>x.classList.remove('on'));b.classList.add('on');size=+b.dataset.s}else{bg=!bg;b.classList.toggle('on',bg)}});
 const ta=$('p');ta.oninput=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,120)+'px'};
 function el(c,t){const d=document.createElement('div');d.className=c;if(t)d.textContent=t;$('chat').appendChild(d);$('chat').scrollTop=1e9;return d}
 const sysMsg=el('st','Подготовка…');
@@ -41,21 +41,24 @@ function onStatus(t){sysMsg.textContent=t}
 function onReady(){sysMsg.remove();busy=false;$('go').disabled=false;ta.disabled=false}
 function stop(){busy=false;$('go').disabled=false;clearInterval(tm);$('chat').scrollTop=1e9}
 function onProg(i,n){if(cur){cur.fill.style.width=(8+90*i/n)+'%';cur.n=i+'/'+n}}
-function pixelate(b64,g,cb){
- if(!g)return cb(b64);const im=new Image();
- im.onload=()=>{const W=im.width,H=im.height,gh=Math.max(1,Math.round(g*H/W));
-  const c=document.createElement('canvas');c.width=g;c.height=gh;const x=c.getContext('2d');
-  x.imageSmoothingEnabled=true;x.imageSmoothingQuality='high';x.drawImage(im,0,0,g,gh);
-  const d=x.getImageData(0,0,g,gh),p=d.data,k=255/7;
-  for(let i=0;i<p.length;i+=4){p[i]=Math.round(p[i]/k)*k;p[i+1]=Math.round(p[i+1]/k)*k;p[i+2]=Math.round(p[i+2]/k)*k}
-  x.putImageData(d,0,0);
-  const o=document.createElement('canvas');o.width=W;o.height=H;const y=o.getContext('2d');
-  y.imageSmoothingEnabled=false;y.drawImage(c,0,0,W,H);cb(o.toDataURL('image/png').split(',')[1])};
- im.onerror=()=>cb(b64);im.src='data:image/png;base64,'+b64}
+function finalize(raw,S,tr,cb){
+ const im=new Image();im.onerror=()=>cb(raw);
+ im.onload=()=>{let c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);
+  // плавное уменьшение вдвое, пока не дойдём до целевого размера (без алиасинга)
+  while(c.width/2>=S){const n=document.createElement('canvas');n.width=c.width/2;n.height=c.height/2;const x=n.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,n.width,n.height);c=n}
+  if(c.width!==S){const n=document.createElement('canvas');n.width=n.height=S;const x=n.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,S,S);c=n}
+  if(tr){const x=c.getContext('2d'),d=x.getImageData(0,0,S,S),p=d.data,seen=new Uint8Array(S*S),st=[];
+   const white=i=>p[i*4]>225&&p[i*4+1]>225&&p[i*4+2]>225;
+   for(let i=0;i<S;i++){st.push(i,S*(S-1)+i,i*S,i*S+S-1)}
+   while(st.length){const i=st.pop();if(seen[i]||!white(i))continue;seen[i]=1;p[i*4+3]=0;const cx=i%S;
+    if(cx>0)st.push(i-1);if(cx<S-1)st.push(i+1);if(i>=S)st.push(i-S);if(i<S*(S-1))st.push(i+S)}
+   x.putImageData(d,0,0)}
+  cb(c.toDataURL('image/png').split(',')[1])};
+ im.src='data:image/png;base64,'+raw}
 function onDone(raw,sec){
- const a=cur.a,g=grid;pixelate(raw,g,b64=>{
- a.textContent='';const im=new Image();im.src='data:image/png;base64,'+b64;im.style.imageRendering='pixelated';a.appendChild(im);
- const m=document.createElement('div');m.className='m';m.innerHTML='<span>'+sec+' с'+(g?' · '+g+'px':'')+'</span>';
+ const a=cur.a,S=size;finalize(raw,S,bg,b64=>{
+ a.textContent='';const im=new Image();im.src='data:image/png;base64,'+b64;im.style.cssText='image-rendering:pixelated;width:100%;max-width:384px;background:repeating-conic-gradient(#8883 0 25%,transparent 0 50%) 0 0/16px 16px';a.appendChild(im);
+ const m=document.createElement('div');m.className='m';m.innerHTML='<span>'+sec+' с · '+S+'×'+S+'</span>';
  const b=document.createElement('button');b.textContent='💾 Сохранить';b.onclick=()=>{b.textContent=Android.save(b64)};
  m.appendChild(b);a.appendChild(m);stop()})}
 function onErr(t){if(cur&&cur.a.isConnected){cur.a.textContent=t}else{sysMsg.textContent=t;sysMsg.isConnected||$('chat').appendChild(sysMsg)}stop()}
@@ -66,7 +69,7 @@ function gen(){
  const bar=document.createElement('div');bar.className='bar';const fill=document.createElement('i');bar.appendChild(fill);a.append(st,bar);
  cur={a,fill,n:''};t0=Date.now();
  tm=setInterval(()=>{st.textContent=(cur.n?'Рисую '+cur.n:'Загружаю модель…')+' · '+Math.round((Date.now()-t0)/1000)+' с'},500);
- const [w,hh]=size.split('x').map(Number);Android.gen('pixel art, 16-bit game sprite, '+prompt+', clean outlines, flat colors, simple background',w,hh)}
+ Android.gen(prompt,512,512)}
 $('go').onclick=gen;$('nw').onclick=()=>location.reload();
 try{const i=JSON.parse(Android.info());if(i.name)$('sub').textContent=i.name+' · '+i.params+' параметров · '+i.quant}catch(e){}
 Android.init();

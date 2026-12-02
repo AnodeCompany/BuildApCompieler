@@ -74,6 +74,11 @@ jobs:
             '{name:$name,params:$params,quant:$quant}' > sprite/src/main/assets/model.json
           cat sprite/src/main/assets/model.json; ls -lh sprite/src/main/assets/
 
+      - name: Add style LoRA (if present)
+        run: |
+          if ls sprite/lora/*.safetensors >/dev/null 2>&1; then
+            mkdir -p sprite/src/main/assets/lora && cp sprite/lora/*.safetensors sprite/src/main/assets/lora/ && ls -lh sprite/src/main/assets/lora
+          else echo "LoRA не найдена — будет базовый стиль"; fi
       - run: gradle :sprite:assembleDebug --no-daemon
       - run: cp sprite/build/outputs/apk/debug/sprite-debug.apk SpriteGenerator.apk && ls -lh SpriteGenerator.apk
       - uses: actions/upload-artifact@v4
