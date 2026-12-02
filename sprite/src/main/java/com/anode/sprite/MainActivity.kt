@@ -56,7 +56,12 @@ class MainActivity : AppCompatActivity() {
         // {"name":"SD-Turbo","params":"1.3B","quant":"Q8_0"} — пишется воркфлоу при сборке
         @JavascriptInterface
         fun info(): String = try {
-            assets.open("model.json").bufferedReader().use { it.readText() }
+            val j = JSONObject(assets.open("model.json").bufferedReader().use { it.readText() })
+            try { // параметры LoRA (разрешение, на котором она обучена)
+                val l = JSONObject(assets.open("lora/icons.json").bufferedReader().use { it.readText() })
+                j.put("res", l.optInt("res", 512)); j.put("lora", true)
+            } catch (_: Exception) {}
+            j.toString()
         } catch (e: Exception) { "{}" }
 
         @JavascriptInterface
@@ -72,7 +77,7 @@ class MainActivity : AppCompatActivity() {
                     var lora = ""
                     (assets.list("lora") ?: emptyArray()).filter { it.endsWith(".safetensors") }.forEach { n ->
                         val f = File(loraDir, n)
-                        if (!f.exists()) assets.open("lora/$n").use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                        if (!f.exists() || f.length() != assets.openFd("lora/$n").use { it.length }) assets.open("lora/$n").use { i -> f.outputStream().use { o -> i.copyTo(o) } }
                         lora += "<lora:${n.removeSuffix(".safetensors")}:1> "
                     }
                     val full = lora + "game item icon, " + prompt + ", black outline, white background"

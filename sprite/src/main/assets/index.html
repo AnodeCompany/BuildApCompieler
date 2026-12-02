@@ -32,7 +32,7 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--tx);fon
 <div id="ib"><div id="row"><textarea id="p" rows="1" placeholder="Опиши спрайт (English)" disabled></textarea><button id="go">↑</button></div><div id="opt"><span>размер:</span><button data-s="64" >64×64</button><button data-s="128" class="on">128×128</button><span>·</span><button data-g="1" class="on">прозрачный фон</button></div></div>
 <script>
 const $=id=>document.getElementById(id);let size=128,busy=true,cur=null,t0=0,tm=null;
-let bg=true;
+let bg=true,RES=512;
 document.querySelectorAll('#opt button').forEach(b=>b.onclick=()=>{if(b.dataset.s){document.querySelectorAll('#opt button[data-s]').forEach(x=>x.classList.remove('on'));b.classList.add('on');size=+b.dataset.s}else{bg=!bg;b.classList.toggle('on',bg)}});
 const ta=$('p');ta.oninput=()=>{ta.style.height='auto';ta.style.height=Math.min(ta.scrollHeight,120)+'px'};
 function el(c,t){const d=document.createElement('div');d.className=c;if(t)d.textContent=t;$('chat').appendChild(d);$('chat').scrollTop=1e9;return d}
@@ -69,8 +69,8 @@ function gen(){
  const bar=document.createElement('div');bar.className='bar';const fill=document.createElement('i');bar.appendChild(fill);a.append(st,bar);
  cur={a,fill,n:''};t0=Date.now();
  tm=setInterval(()=>{st.textContent=(cur.n?'Рисую '+cur.n:'Загружаю модель…')+' · '+Math.round((Date.now()-t0)/1000)+' с'},500);
- Android.gen(prompt,512,512)}
+ Android.gen(prompt,RES,RES)}
 $('go').onclick=gen;$('nw').onclick=()=>location.reload();
-try{const i=JSON.parse(Android.info());if(i.name)$('sub').textContent=i.name+' · '+i.params+' параметров · '+i.quant}catch(e){}
+try{const i=JSON.parse(Android.info());if(i.res)RES=i.res;if(i.name)$('sub').textContent=i.name+' · '+i.params+' параметров · '+i.quant+(i.lora?' · LoRA иконок':'')}catch(e){}
 Android.init();
 </script></body></html>
