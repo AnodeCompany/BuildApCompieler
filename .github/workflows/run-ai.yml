@@ -16,6 +16,7 @@ on:
           - qwen36-35b-a3b-q3    # [КОДЕР] Qwen3.6 35B MoE (3B активных) IQ3_XXS — ~14 ГБ, впритык, чуть swap
           - glm47-flash-q3       # [КОДЕР] GLM-4.7-Flash 30B MoE Q3 — ~14 ГБ, чуть swap
           - gigachat-lightning   # [РУССКИЙ] GigaChat 3.1 Lightning 10B MoE (1.8B активных) Q8_0 — ~11.4 ГБ, быстрая
+          - gpt-oss-20b-unc-q4   # [UNCENSORED] gpt-oss 20B MoE Heretic NEO-CODE IQ4_NL — ~11.8 ГБ, код
           - gpt-oss-20b          # [МОНСТР] OpenAI gpt-oss 20B MoE (MXFP4) — ~12 ГБ, с размышлениями
       uncensored:
         description: 'Без цензуры (работает только для qwen35-9b и qwen35-4b)'
@@ -95,6 +96,7 @@ jobs:
             qwen36-35b-a3b-q3)    M="bartowski/Qwen_Qwen3.6-35B-A3B-GGUF:IQ3_XXS" ;;
             glm47-flash-q3)       M="bartowski/zai-org_GLM-4.7-Flash-GGUF:Q3_K_M" ;;
             gigachat-lightning)   M="ai-sage/GigaChat3.1-10B-A1.8B-GGUF:Q8_0" ;;
+            gpt-oss-20b-unc-q4)   M="DavidAU/OpenAi-GPT-oss-20b-HERETIC-uncensored-NEO-Imatrix-gguf|OpenAI-20B-NEO-CODEPlus-Uncensored-IQ4_NL.gguf" ;;
             gpt-oss-20b)          M="ggml-org/gpt-oss-20b-GGUF" ;;
             *) echo "unknown model"; exit 1 ;;
           esac
@@ -170,7 +172,11 @@ jobs:
           CTX=$CTX_IN; KVARGS=""
           if [ "$KV" != "f16" ]; then KVARGS="-fa on -ctk $KV -ctv $KV"; fi
           echo "ctx=$CTX kv=$KV"
-          nohup $LLAMA/llama-server -hf "$MODEL" --jinja -c $CTX -np 1 $KVARGS \
+          case "$MODEL" in
+            *"|"*) HFARGS="-hf ${MODEL%%|*} -hff ${MODEL##*|}" ;;
+            *)     HFARGS="-hf $MODEL" ;;
+          esac
+          nohup $LLAMA/llama-server $HFARGS --jinja -c $CTX -np 1 $KVARGS \
             --chat-template-kwargs "$KW" \
             --host 127.0.0.1 --port 8080 -t 4 > server.log 2>&1 &
           for i in $(seq 1 150); do
