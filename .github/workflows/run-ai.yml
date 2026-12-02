@@ -16,9 +16,6 @@ on:
           - qwen36-35b-a3b-q3    # [КОДЕР] Qwen3.6 35B MoE (3B активных) IQ3_XXS — ~14 ГБ, впритык, чуть swap
           - glm47-flash-q3       # [КОДЕР] GLM-4.7-Flash 30B MoE Q3 — ~14 ГБ, чуть swap
           - gigachat-lightning   # [РУССКИЙ] GigaChat 3.1 Lightning 10B MoE (1.8B активных) Q8_0 — ~11.4 ГБ, быстрая
-          - gpt-oss-20b-unc      # [UNCENSORED] gpt-oss 20B MoE, HauhauCS Balanced (MXFP4) — ~12 ГБ, без потери качества
-          - qwen36-35b-unc-iq3   # [UNCENSORED] Qwen3.6 35B MoE HauhauCS Aggressive IQ3_M — ~15 ГБ, swap, лучшее качество
-          - qwen36-35b-unc-iq2   # [UNCENSORED] Qwen3.6 35B MoE HauhauCS Aggressive IQ2_M — ~11 ГБ, влезает свободно
           - gpt-oss-20b          # [МОНСТР] OpenAI gpt-oss 20B MoE (MXFP4) — ~12 ГБ, с размышлениями
       uncensored:
         description: 'Без цензуры (работает только для qwen35-9b и qwen35-4b)'
@@ -98,9 +95,6 @@ jobs:
             qwen36-35b-a3b-q3)    M="bartowski/Qwen_Qwen3.6-35B-A3B-GGUF:IQ3_XXS" ;;
             glm47-flash-q3)       M="bartowski/zai-org_GLM-4.7-Flash-GGUF:Q3_K_M" ;;
             gigachat-lightning)   M="ai-sage/GigaChat3.1-10B-A1.8B-GGUF:Q8_0" ;;
-            gpt-oss-20b-unc)      M="nazihara/GPT-OSS-20B-Balanced" ;;
-            qwen36-35b-unc-iq3)   M="HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive:IQ3_M" ;;
-            qwen36-35b-unc-iq2)   M="HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive:IQ2_M" ;;
             gpt-oss-20b)          M="ggml-org/gpt-oss-20b-GGUF" ;;
             *) echo "unknown model"; exit 1 ;;
           esac
