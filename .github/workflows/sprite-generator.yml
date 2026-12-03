@@ -51,7 +51,7 @@ jobs:
           cd sdsrc
           cmake -S . -B build \
             -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_static \
             -DCMAKE_BUILD_TYPE=Release -DSD_BUILD_EXAMPLES=ON \
             -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod
           set +e; cmake --build build -j"$(nproc)" --config Release 2>&1 | tee ../android-build.log; RC=${PIPESTATUS[0]}; set -e
