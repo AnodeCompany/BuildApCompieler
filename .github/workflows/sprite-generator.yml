@@ -83,7 +83,13 @@ jobs:
           if ls sprite/lora/icons.safetensors >/dev/null 2>&1; then
             mkdir -p sprite/src/main/assets/lora && cp sprite/lora/icons.safetensors sprite/lora/icons.json sprite/src/main/assets/lora/ && ls -lh sprite/src/main/assets/lora
           else echo "LoRA не найдена — будет базовый стиль"; fi
-      - run: gradle :sprite:assembleDebug --no-daemon
+      - name: Gradle assemble (sprite)
+        run: |
+          set +e; gradle :sprite:assembleDebug --no-daemon 2>&1 | tee gradle.log; RC=${PIPESTATUS[0]}
+          if [ "$RC" != 0 ]; then
+            echo "::error::gradle упал: $(grep -E '^e: |error:|What went wrong|Execution failed|Caused by|OutOfMemory|No space' -A2 gradle.log | head -14 | tr '\n' '|' | cut -c1-1400)"
+            exit 1
+          fi
       - run: cp sprite/build/outputs/apk/debug/sprite-debug.apk SpriteGenerator.apk && ls -lh SpriteGenerator.apk
       - uses: actions/upload-artifact@v4
         with: { name: SpriteGenerator-apk, path: SpriteGenerator.apk, compression-level: 0 }

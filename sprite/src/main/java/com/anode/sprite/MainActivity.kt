@@ -60,7 +60,7 @@ class MainActivity : AppCompatActivity() {
             try { // параметры LoRA (разрешение, на котором она обучена)
                 val l = JSONObject(assets.open("lora/icons.json").bufferedReader().use { it.readText() })
                 j.put("res", l.optInt("res", 512)); j.put("lora", true)
-            } catch (_: Exception) {}
+            } catch (e: Exception) {}
             j.toString()
         } catch (e: Exception) { "{}" }
 
