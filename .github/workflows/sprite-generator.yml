@@ -72,8 +72,11 @@ jobs:
           echo "model file: $P"
           curl -fL --retry 5 --retry-delay 5 -o src_model.safetensors "https://huggingface.co/$MODEL_REPO/resolve/main/$P"
           mkdir -p sprite/src/main/assets
-          "$HOST_SD" -M convert -m src_model.safetensors -o sprite/src/main/assets/model.gguf --type "$QUANT" -v
+          "$HOST_SD" -M convert -m src_model.safetensors -o model.gguf --type "$QUANT" -v
           rm -f src_model.safetensors
+          # режем на куски по 256 МБ: AGP падает на одном ассете >1 ГБ (Required array size too large)
+          split -b 256M -d -a 3 --additional-suffix=.gguf model.gguf sprite/src/main/assets/mp_
+          rm -f model.gguf
           jq -n --arg name "$MODEL_NAME" --arg params "$MODEL_PARAMS" --arg quant "$(echo "$QUANT" | tr a-z A-Z)" \
             '{name:$name,params:$params,quant:$quant}' > sprite/src/main/assets/model.json
           cat sprite/src/main/assets/model.json; ls -lh sprite/src/main/assets/

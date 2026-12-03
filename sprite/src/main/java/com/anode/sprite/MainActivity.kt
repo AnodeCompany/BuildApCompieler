@@ -41,10 +41,15 @@ class MainActivity : AppCompatActivity() {
             started = true
             thread {
                 try {
-                    val size = assets.openFd("model.gguf").use { it.length }
-                    if (!model.exists() || model.length() != size) {
+                    // модель лежит в APK кусками mp_000.gguf, mp_001.gguf… (один файл >1 ГБ валит AGP)
+                    val parts = (assets.list("") ?: emptyArray()).filter { it.startsWith("mp_") && it.endsWith(".gguf") }.sorted()
+                    val total = parts.sumOf { n -> assets.openFd(n).use { it.length } }
+                    if (parts.isEmpty()) throw IllegalStateException("в APK нет частей модели")
+                    if (!model.exists() || model.length() != total) {
                         js("onStatus(${q("Первый запуск: распаковка модели…")})")
-                        assets.open("model.gguf").use { i -> model.outputStream().use { o -> i.copyTo(o, 1 shl 20) } }
+                        val tmp = File(filesDir, "model.gguf.tmp")
+                        tmp.outputStream().use { o -> parts.forEach { n -> assets.open(n).use { i -> i.copyTo(o, 1 shl 20) } } }
+                        model.delete(); tmp.renameTo(model)
                     }
                     js("onReady()")
                 } catch (e: Exception) {
