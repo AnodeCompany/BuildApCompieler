@@ -1,0 +1,7 @@
+{
+  "model": "qwen36-35b-a3b-q3",
+  "uncensored": "false",
+  "kv_cache": "q8_0",
+  "ctx": "262144",
+  "thinking": "false"
+}
