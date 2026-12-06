@@ -83,7 +83,7 @@ class AppState(ctx: Context) {
 
     fun newId(): Long { seq++; return System.currentTimeMillis() * 1000 + seq % 1000 }
 
-    fun setTheme(t: Int) { theme = t; sp.edit().putInt("theme", t).apply() }
+    fun changeTheme(t: Int) { theme = t; sp.edit().putInt("theme", t).apply() }
 
     private fun saveHw() {
         val a = JSONArray()

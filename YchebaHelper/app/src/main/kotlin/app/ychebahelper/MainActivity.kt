@@ -238,7 +238,7 @@ fun DayScreen(
                     IconButton({ themeMenu = true }) { Icon(Icons.Default.Settings, "Тема") }
                     DropdownMenu(themeMenu, { themeMenu = false }) {
                         listOf("Светлая тема", "Тёмная тема", "Как в системе").forEachIndexed { i, t ->
-                            DropdownMenuItem({ Text(if (st.theme == i) "✓ $t" else t) }, { st.setTheme(i); themeMenu = false })
+                            DropdownMenuItem({ Text(if (st.theme == i) "✓ $t" else t) }, { st.changeTheme(i); themeMenu = false })
                         }
                     }
                 }
