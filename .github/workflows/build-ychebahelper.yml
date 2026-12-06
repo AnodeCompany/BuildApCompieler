@@ -17,7 +17,13 @@ jobs:
         with: { gradle-version: '8.7' }
       - name: Build
         working-directory: YchebaHelper
-        run: gradle :app:assembleDebug --no-daemon --stacktrace
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle :app:assembleDebug --no-daemon 2>&1 | tee build.log || {
+            grep -E "^e: |error:|What went wrong" -A2 build.log | head -40 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
+            exit 1
+          }
       - run: cp YchebaHelper/app/build/outputs/apk/debug/app-debug.apk YCHEBAHELPER.apk
       - name: Publish release
         env: { GH_TOKEN: '${{ github.token }}' }
