@@ -202,6 +202,7 @@ jobs:
       - name: "[3d] Install Hunyuan3D-2 (torch CPU, только shape)"
         if: ${{ env.H3D == 'true' }}
         run: |
+          sudo apt-get install -y -qq libopengl0 libglu1-mesa libgl1 libxrender1 >/dev/null 2>&1 || true
           pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install -q diffusers transformers accelerate safetensors einops omegaconf pyyaml tqdm numpy pillow \
             trimesh pymeshlab opencv-python-headless scikit-image rembg onnxruntime huggingface_hub
@@ -289,7 +290,7 @@ jobs:
             sleep 5
           done
           if ! curl -sf http://127.0.0.1:8080/ >/dev/null; then
-            echo "::error::Hunyuan3D server: $(tail -n 25 server.log | tr '\n' '|' | cut -c1-1500)"
+            echo "::error::Hunyuan3D server: $(grep -vE 'Qt Plugin|Cannot load library|^$' server.log | tail -n 25 | tr '\n' '|' | cut -c1-1500)"
             tail -80 server.log; exit 1
           fi
           cat server.log; free -h
