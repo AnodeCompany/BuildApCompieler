@@ -204,7 +204,7 @@ jobs:
         run: |
           sudo apt-get install -y -qq libopengl0 libglu1-mesa libgl1 libxrender1 >/dev/null 2>&1 || true
           pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
-          pip install -q diffusers transformers accelerate safetensors einops omegaconf pyyaml tqdm numpy pillow \
+          pip install -q "transformers==4.46.3" "diffusers==0.31.0" "huggingface_hub<1.0" "numpy<2" accelerate safetensors einops omegaconf pyyaml tqdm numpy pillow \
             trimesh pymeshlab opencv-python-headless scikit-image rembg onnxruntime huggingface_hub
           git clone -q --depth 1 https://github.com/Tencent-Hunyuan/Hunyuan3D-2 /home/runner/h3d
           echo "PYTHONPATH=/home/runner/h3d" >> $GITHUB_ENV
