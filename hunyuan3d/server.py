@@ -13,7 +13,7 @@ model-viewer{width:100%;height:60vh;background:#222;border-radius:8px;display:no
 <h3>Hunyuan3D: картинка → 3D (.glb)</h3>
 <input type=file id=f accept="image/*"><img id=pv class=p style="display:none">
 <select id=steps><option value=15>15 шагов (быстро)</option><option value=20 selected>20 шагов</option><option value=30>30 шагов (лучше)</option></select>
-<select id=oct><option value=192>Сетка 192 (быстро)</option><option value=256 selected>Сетка 256</option><option value=320>Сетка 320 (дольше)</option></select>
+<select id=oct><option value=96>Сетка 96 (очень быстро)</option><option value=128 selected>Сетка 128 (рекомендуется)</option><option value=192>Сетка 192 (долго)</option></select>
 <button id=go>Сгенерировать</button><button id=cx style="background:#a33;display:none">Отмена</button>
 <div id=st></div><model-viewer id=mv camera-controls auto-rotate shadow-intensity=1></model-viewer><a class=d id=dl download=model.glb>⬇ Скачать .glb</a>
 <script>
@@ -26,7 +26,7 @@ $('go').onclick=async()=>{const f=$('f').files[0];if(!f){$('st').textContent='В
  try{const r=await fetch('/generate',{method:'POST',body:JSON.stringify({image:await b64(f),steps:+$('steps').value,octree_resolution:+$('oct').value})});
  jid=(await r.json()).id;const t0=Date.now();
  while(true){await new Promise(r=>setTimeout(r,3000));const j=await (await fetch('/jobs/'+jid)).json();const p=j.progress||{};
-  $('st').textContent=j.status+(p.total?` ${p.completed}/${p.total}`:'')+` · ${Math.round((Date.now()-t0)/1000)} c`;
+  $('st').textContent=(p.stage=='decoding'?'Строю сетку (это долго, не закрывай страницу)':p.stage=='export'?'Экспорт .glb':j.status+(p.total?` ${p.completed}/${p.total}`:''))+` · ${Math.round((Date.now()-t0)/1000)} c`;
   if(j.status=='completed'){const bin=atob(j.result.glb_b64),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
    const u=URL.createObjectURL(new Blob([a],{type:'model/gltf-binary'}));$('mv').src=u;$('mv').style.display='block';$('dl').href=u;$('dl').style.display='inline-block';
    $('st').textContent=`Готово: ${j.result.vertices} вершин, ${j.result.faces} граней · ${Math.round((Date.now()-t0)/1000)} c`;break}
@@ -59,17 +59,18 @@ def run(job, body):
         if body.get('remove_bg', True) and (img.mode != 'RGBA' or img.getchannel('A').getextrema()[0] == 255):
             img = PIPE['rembg'](img.convert('RGB'))
         steps = int(body.get('steps') or 20)
-        octree = int(body.get('octree_resolution') or 256)
+        octree = int(body.get('octree_resolution') or 128)
         seed = body.get('seed'); seed = random.randrange(2**31) if seed is None or seed < 0 else int(seed)
         def cb(i, t, kw=None):
-            job['progress'] = {'stage': 'sampling', 'completed': i + 1, 'total': steps}
+            job['progress'] = {'stage': 'decoding' if i + 1 >= steps else 'sampling', 'completed': i + 1, 'total': steps}
             if job.get('cancel'): raise RuntimeError('cancelled')
         kw = dict(image=img, num_inference_steps=steps, guidance_scale=float(body.get('guidance') or 5.0),
-                  octree_resolution=octree, num_chunks=8000, generator=torch.Generator('cpu').manual_seed(seed),
+                  octree_resolution=octree, num_chunks=20000, generator=torch.Generator('cpu').manual_seed(seed),
                   output_type='trimesh')
+        t0 = time.time(); print(f'generate: steps={steps} octree={octree}', flush=True)
         try: mesh = PIPE['shape'](**kw, callback=cb, callback_steps=1)[0]
         except TypeError: mesh = PIPE['shape'](**kw)[0]
-        job['progress'] = {'stage': 'export', 'completed': steps, 'total': steps}
+        job['progress'] = {'stage': 'export', 'completed': steps, 'total': steps}; print('export glb', flush=True)
         b = io.BytesIO(); mesh.export(b, file_type='glb')
         job['result'] = {'format': 'glb', 'glb_b64': base64.b64encode(b.getvalue()).decode(),
                          'vertices': int(len(mesh.vertices)), 'faces': int(len(mesh.faces)), 'seed': seed}
@@ -91,7 +92,7 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith('/jobs/'):
             j = JOBS.get(self.path.split('/')[2].split('?')[0])
             return self._send(200, {k: v for k, v in j.items() if k != 'cancel'}) if j else self._send(404, {'error': 'no job'})
-        if self.path.startswith('/ui'):
+        if self.path.startswith('/ui') or (self.path.split('?')[0] == '/' and 'text/html' in (self.headers.get('Accept') or '')):
             d = UI.encode(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(d))); self.end_headers(); return self.wfile.write(d)
         if self.path.startswith('/capabilities'):
