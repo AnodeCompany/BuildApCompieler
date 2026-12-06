@@ -5,6 +5,36 @@ from PIL import Image
 
 REPO = os.environ.get('H3D_REPO', 'tencent/Hunyuan3D-2')
 SUB = os.environ.get('H3D_SUB', 'hunyuan3d-dit-v2-0')
+UI = """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Hunyuan3D</title><script type=module src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
+<style>body{font-family:sans-serif;margin:0;padding:16px;background:#111;color:#eee}button,select,input{font-size:16px;padding:10px;margin:6px 0;width:100%;box-sizing:border-box}
+button{background:#4a7cff;color:#fff;border:0;border-radius:8px}#st{margin:10px 0;white-space:pre-wrap}img.p{max-width:100%;max-height:180px;border-radius:8px}
+model-viewer{width:100%;height:60vh;background:#222;border-radius:8px;display:none}a.d{display:none;color:#8cf;padding:10px 0}</style></head><body>
+<h3>Hunyuan3D: картинка → 3D (.glb)</h3>
+<input type=file id=f accept="image/*"><img id=pv class=p style="display:none">
+<select id=steps><option value=15>15 шагов (быстро)</option><option value=20 selected>20 шагов</option><option value=30>30 шагов (лучше)</option></select>
+<select id=oct><option value=192>Сетка 192 (быстро)</option><option value=256 selected>Сетка 256</option><option value=320>Сетка 320 (дольше)</option></select>
+<button id=go>Сгенерировать</button><button id=cx style="background:#a33;display:none">Отмена</button>
+<div id=st></div><model-viewer id=mv camera-controls auto-rotate shadow-intensity=1></model-viewer><a class=d id=dl download=model.glb>⬇ Скачать .glb</a>
+<script>
+const $=i=>document.getElementById(i);let jid=null;
+$('f').onchange=e=>{const f=e.target.files[0];if(f){$('pv').src=URL.createObjectURL(f);$('pv').style.display='block'}};
+function b64(f){return new Promise(r=>{const x=new FileReader();x.onload=()=>r(x.result.split(',')[1]);x.readAsDataURL(f)})}
+$('cx').onclick=()=>{if(jid)fetch('/jobs/'+jid+'/cancel',{method:'POST',body:'{}'})};
+$('go').onclick=async()=>{const f=$('f').files[0];if(!f){$('st').textContent='Выбери картинку';return}
+ $('go').disabled=true;$('cx').style.display='block';$('mv').style.display='none';$('dl').style.display='none';$('st').textContent='Отправляю...';
+ try{const r=await fetch('/generate',{method:'POST',body:JSON.stringify({image:await b64(f),steps:+$('steps').value,octree_resolution:+$('oct').value})});
+ jid=(await r.json()).id;const t0=Date.now();
+ while(true){await new Promise(r=>setTimeout(r,3000));const j=await (await fetch('/jobs/'+jid)).json();const p=j.progress||{};
+  $('st').textContent=j.status+(p.total?` ${p.completed}/${p.total}`:'')+` · ${Math.round((Date.now()-t0)/1000)} c`;
+  if(j.status=='completed'){const bin=atob(j.result.glb_b64),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
+   const u=URL.createObjectURL(new Blob([a],{type:'model/gltf-binary'}));$('mv').src=u;$('mv').style.display='block';$('dl').href=u;$('dl').style.display='inline-block';
+   $('st').textContent=`Готово: ${j.result.vertices} вершин, ${j.result.faces} граней · ${Math.round((Date.now()-t0)/1000)} c`;break}
+  if(j.status=='failed'||j.status=='cancelled'){$('st').textContent=j.status+': '+((j.error||{}).message||'');break}}
+ }catch(e){$('st').textContent='Ошибка: '+e}
+ $('go').disabled=false;$('cx').style.display='none'};
+</script></body></html>"""
+
 JOBS, LOCK = {}, threading.Lock()
 PIPE = {}
 
@@ -61,6 +91,9 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith('/jobs/'):
             j = JOBS.get(self.path.split('/')[2].split('?')[0])
             return self._send(200, {k: v for k, v in j.items() if k != 'cancel'}) if j else self._send(404, {'error': 'no job'})
+        if self.path.startswith('/ui'):
+            d = UI.encode(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(d))); self.end_headers(); return self.wfile.write(d)
         if self.path.startswith('/capabilities'):
             return self._send(200, {'model': f'{REPO}/{SUB}', 'texture': False, 'defaults': {'steps': 20, 'octree_resolution': 256}})
         self._send(200 if 'shape' in PIPE else 503, {'ok': 'shape' in PIPE})   # корень = «готов»
