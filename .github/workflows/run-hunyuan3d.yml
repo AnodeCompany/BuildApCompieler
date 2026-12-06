@@ -1,0 +1,72 @@
+name: RUN HUNYUAN3D (3D из картинки)
+on:
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: 'Модель. mini — 0.6B, быстрее и легче (~6 ГБ ОЗУ). v2.0 — 1.1B, качественнее (~10 ГБ ОЗУ на CPU)'
+        type: choice
+        default: mini
+        options:
+          - mini   # Hunyuan3D-2mini 0.6B
+          - v2.0   # Hunyuan3D-2 1.1B
+permissions:
+  contents: write
+concurrency: { group: run-ai, cancel-in-progress: true }
+jobs:
+  serve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      VARIANT: ${{ inputs.variant || 'mini' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - name: Select model
+        run: |
+          if [ "$VARIANT" = "v2.0" ]; then R=tencent/Hunyuan3D-2; S=hunyuan3d-dit-v2-0; else R=tencent/Hunyuan3D-2mini; S=hunyuan3d-dit-v2-mini; fi
+          echo "H3D_REPO=$R" >> $GITHUB_ENV; echo "H3D_SUBFOLDER=$S" >> $GITHUB_ENV
+      - name: Free disk and add swap
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          sudo swapoff -a || true; sudo rm -f /mnt/swapfile
+          sudo fallocate -l 10G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile || echo "swap not created"
+          free -h; df -h /
+      - name: Установка (torch CPU + Hunyuan3D-2, только shape)
+        run: |
+          pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -q diffusers transformers accelerate safetensors einops omegaconf pyyaml tqdm numpy pillow \
+            trimesh pymeshlab opencv-python-headless scikit-image rembg onnxruntime huggingface_hub
+          git clone -q --depth 1 https://github.com/Tencent-Hunyuan/Hunyuan3D-2 h3d
+          echo "PYTHONPATH=$PWD/h3d" >> $GITHUB_ENV
+      - uses: actions/cache@v4
+        with: { path: ~/.cache/huggingface, key: 'hf-h3d-${{ inputs.variant || ''mini'' }}-v1' }
+      - name: Запуск сервера
+        run: |
+          nohup python hunyuan3d/server.py > server.log 2>&1 &
+          for i in $(seq 1 180); do curl -sf http://127.0.0.1:8080/ && break; sleep 5; done
+          curl -sf http://127.0.0.1:8080/ || { tail -80 server.log; exit 1; }
+          cat server.log; free -h
+      - name: Туннель
+        run: |
+          curl -fsSL --retry 5 -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x cloudflared; URL=""
+          for attempt in 1 2 3 4 5; do
+            pkill cloudflared || true
+            if [ $((attempt % 2)) -eq 1 ]; then PROTO=auto; else PROTO=http2; fi
+            nohup ./cloudflared tunnel --no-autoupdate --protocol $PROTO --url http://127.0.0.1:8080 > tunnel.log 2>&1 &
+            for i in $(seq 1 25); do URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' tunnel.log | head -1); [ -n "$URL" ] && break; sleep 2; done
+            [ -n "$URL" ] && break; tail -5 tunnel.log; sleep $((attempt * 10))
+          done
+          [ -n "$URL" ] || { echo "туннель не поднялся"; exit 1; }
+          echo "TUNNEL=$URL" >> $GITHUB_ENV
+      - name: Публикую адрес для приложения
+        run: |
+          git config user.name github-actions; git config user.email actions@github.com
+          git checkout --orphan tunnel; git rm -rf . -q
+          echo "{\"url\":\"$TUNNEL\",\"model\":\"hunyuan3d-$VARIANT\",\"type\":\"3d\"}" > tunnel.json
+          echo "{\"model\":\"hunyuan3d-$VARIANT\"}" > config.json
+          git add tunnel.json config.json && git commit -qm "tunnel $TUNNEL (hunyuan3d-$VARIANT)"
+          git push -f origin tunnel
+      - name: Keep alive
+        run: sleep 20400
