@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image
 
 REPO = os.environ.get('H3D_REPO', 'tencent/Hunyuan3D-2')
-SUB = os.environ.get('H3D_SUBFOLDER', 'hunyuan3d-dit-v2-0')
+SUB = os.environ.get('H3D_SUB', 'hunyuan3d-dit-v2-0')
 JOBS, LOCK = {}, threading.Lock()
 PIPE = {}
 
