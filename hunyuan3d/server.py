@@ -7,13 +7,13 @@ REPO = os.environ.get('H3D_REPO', 'tencent/Hunyuan3D-2')
 SUB = os.environ.get('H3D_SUB', 'hunyuan3d-dit-v2-0')
 UI = """<!doctype html><html><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Hunyuan3D</title><script type=module src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.5.0/model-viewer.min.js"></script>
-<style>body{font-family:sans-serif;margin:0;padding:16px;background:#111;color:#eee}button,select,input{font-size:16px;padding:10px;margin:6px 0;width:100%;box-sizing:border-box}
+<style>label{display:block;margin-top:8px;color:#9ab}body{font-family:sans-serif;margin:0;padding:16px;background:#111;color:#eee}button,select,input{font-size:16px;padding:10px;margin:6px 0;width:100%;box-sizing:border-box}
 button{background:#4a7cff;color:#fff;border:0;border-radius:8px}#st{margin:10px 0;white-space:pre-wrap}img.p{max-width:100%;max-height:180px;border-radius:8px}
 model-viewer{width:100%;height:60vh;background:#222;border-radius:8px;display:none}a.d{display:none;color:#8cf;padding:10px 0}</style></head><body>
 <h3>Hunyuan3D: картинка → 3D (.glb)</h3>
 <input type=file id=f accept="image/*"><img id=pv class=p style="display:none">
-<select id=steps><option value=15>15 шагов (быстро)</option><option value=20 selected>20 шагов</option><option value=30>30 шагов (лучше)</option></select>
-<select id=oct><option value=96>Сетка 96 (очень быстро)</option><option value=128 selected>Сетка 128 (рекомендуется)</option><option value=192>Сетка 192 (долго)</option></select>
+<label>Шаги диффузии</label><select id=steps><option value=1>1 шаг (мгновенно, мусор)</option><option value=5 selected>5 шагов (быстрый тест)</option><option value=10>10 шагов</option><option value=20>20 шагов</option><option value=40>40 шагов (лучшее качество)</option></select>
+<label>Детализация сетки</label><select id=oct><option value=32>32 (грубо, секунды)</option><option value=48>48</option><option value=64 selected>64 (быстрый тест)</option><option value=96>96</option><option value=128>128 (хорошо)</option><option value=192>192 (долго)</option><option value=256>256 (очень долго)</option></select>
 <button id=go>Сгенерировать</button><button id=cx style="background:#a33;display:none">Отмена</button>
 <div id=st></div><model-viewer id=mv camera-controls auto-rotate shadow-intensity=1></model-viewer><a class=d id=dl download=model.glb>⬇ Скачать .glb</a>
 <script>
