@@ -209,6 +209,22 @@ jobs:
           git clone -q --depth 1 https://github.com/Tencent-Hunyuan/Hunyuan3D-2 /home/runner/h3d
           echo "PYTHONPATH=/home/runner/h3d" >> $GITHUB_ENV
           cp hunyuan3d/server.py /home/runner/h3d_server.py   # workspace очищается git rm при публикации туннеля
+      - name: "[3d] Download model"
+        if: ${{ env.H3D == 'true' }}
+        env: { HF_HUB_DISABLE_PROGRESS_BARS: '1' }
+        run: |
+          set +e
+          python - <<PY > dl.log 2>&1
+          from huggingface_hub import snapshot_download
+          p = snapshot_download(repo_id="$H3D_REPO", allow_patterns=["$H3D_SUB/*"])
+          print("downloaded:", p)
+          import os
+          for r, d, f in os.walk(p):
+              for x in f: print(os.path.join(r, x), os.path.getsize(os.path.join(r, x)))
+          PY
+          RC=$?
+          cat dl.log
+          if [ $RC != 0 ]; then echo "::error::download rc=$RC: $(tail -n 15 dl.log | tr '\n' '|' | cut -c1-1500)"; exit 1; fi
       - name: Open tunnel
         run: |
           curl -fsSL --retry 5 --retry-delay 5 -o cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
@@ -282,7 +298,7 @@ jobs:
       - name: "[3d] Start Hunyuan3D server"
         if: ${{ env.H3D == 'true' }}
         run: |
-          nohup python /home/runner/h3d_server.py > server.log 2>&1 &
+          PYTHONFAULTHANDLER=1 nohup python -u /home/runner/h3d_server.py > server.log 2>&1 &
           PID=$!
           for i in $(seq 1 180); do
             curl -sf http://127.0.0.1:8080/ && break
@@ -290,7 +306,8 @@ jobs:
             sleep 5
           done
           if ! curl -sf http://127.0.0.1:8080/ >/dev/null; then
-            echo "::error::Hunyuan3D server: $(grep -vE 'Qt Plugin|Cannot load library|^$' server.log | tail -n 25 | tr '\n' '|' | cut -c1-1500)"
+            wait $PID; RC=$?
+            echo "::error::Hunyuan3D server rc=$RC: $(grep -vE 'Qt Plugin|Cannot load library|^$' server.log | tail -n 25 | tr '\n' '|' | cut -c1-1500)"
             tail -80 server.log; exit 1
           fi
           cat server.log; free -h
