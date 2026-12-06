@@ -14,7 +14,7 @@ def load():
     from hy3dgen.shapegen import Hunyuan3DDiTFlowMatchingPipeline
     from hy3dgen.rembg import BackgroundRemover
     torch.set_num_threads(os.cpu_count() or 4)
-    t = time.time()
+    t = time.time(); print('load: start', REPO, SUB, flush=True)
     PIPE['shape'] = Hunyuan3DDiTFlowMatchingPipeline.from_pretrained(
         REPO, subfolder=SUB, device='cpu', dtype=torch.float32)
     PIPE['rembg'] = BackgroundRemover()
@@ -82,6 +82,11 @@ if __name__ == '__main__':
     def safe_load():
         try: load()
         except BaseException:
-            traceback.print_exc(); sys.stdout.flush(); sys.stderr.flush(); os._exit(1)   # упасть сразу, а не висеть
+            tb = traceback.format_exc()
+            try: open('/home/runner/h3d_error.txt', 'w', encoding='utf-8', errors='replace').write(tb)
+            except Exception: pass
+            try: print(tb.encode('ascii', 'replace').decode(), flush=True)
+            except Exception: pass
+            os._exit(1)   # упасть сразу, а не висеть
     threading.Thread(target=safe_load, daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1', 8080), H).serve_forever()
