@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- тень обложки -->
+    <path android:fillColor="#33000000" android:pathData="M37,33 h38 a4,4 0 0 1 4,4 v42 a4,4 0 0 1 -4,4 h-38 a4,4 0 0 1 -4,-4 v-42 a4,4 0 0 1 4,-4z"/>
+    <!-- обложка -->
+    <path android:fillColor="#FFFFFF" android:pathData="M36,30 h38 a4,4 0 0 1 4,4 v42 a4,4 0 0 1 -4,4 h-38 a4,4 0 0 1 -4,-4 v-42 a4,4 0 0 1 4,-4z"/>
+    <!-- корешок -->
+    <path android:fillColor="#DCE6FB" android:pathData="M36,30 h5 v50 h-5 a4,4 0 0 1 -4,-4 v-42 a4,4 0 0 1 4,-4z"/>
+    <!-- строки -->
+    <path android:fillColor="#9FB4E8" android:pathData="M47,42 h22 a1.5,1.5 0 0 1 0,3 h-22 a1.5,1.5 0 0 1 0,-3z"/>
+    <path android:fillColor="#9FB4E8" android:pathData="M47,50 h22 a1.5,1.5 0 0 1 0,3 h-22 a1.5,1.5 0 0 1 0,-3z"/>
+    <path android:fillColor="#9FB4E8" android:pathData="M47,58 h14 a1.5,1.5 0 0 1 0,3 h-14 a1.5,1.5 0 0 1 0,-3z"/>
+    <!-- закладка -->
+    <path android:fillColor="#FF6B5B" android:pathData="M64,30 h9 v20 l-4.5,-3.8 l-4.5,3.8z"/>
+</vector>
