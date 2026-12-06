@@ -4,16 +4,17 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
-    namespace = "demo.diary"
+    namespace = "app.ychebahelper"
     compileSdk = 34
     defaultConfig {
-        applicationId = "demo.diary"
+        applicationId = "app.ychebahelper"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
-        versionName = "1.0-demo"
+        versionName = "1.0"
     }
     buildFeatures { compose = true }
+    androidResources { noCompress += "pdf" }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }

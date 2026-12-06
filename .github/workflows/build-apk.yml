@@ -2,7 +2,7 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: ['DiaryDemo/**', '.github/workflows/build-diary.yml', '.github/workflows/run-ai.yml', '.github/workflows/sprite-generator.yml', 'sprite/**']
+    paths-ignore: ['YchebaHelper/**', '.github/workflows/build-ychebahelper.yml', '.github/workflows/run-ai.yml', '.github/workflows/sprite-generator.yml', 'sprite/**']
   workflow_dispatch:
 permissions:
   contents: write
