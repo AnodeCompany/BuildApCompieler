@@ -15,7 +15,7 @@ model-viewer{width:100%;height:60vh;background:#222;border-radius:8px;display:no
 <label>Шаги диффузии</label><select id=steps><option value=1>1 шаг (мгновенно, мусор)</option><option value=5 selected>5 шагов (быстрый тест)</option><option value=10>10 шагов</option><option value=20>20 шагов</option><option value=40>40 шагов (лучшее качество)</option></select>
 <label>Детализация сетки</label><select id=oct><option value=32>32 (грубо, секунды)</option><option value=48>48</option><option value=64 selected>64 (быстрый тест)</option><option value=96>96</option><option value=128>128 (хорошо)</option><option value=192>192 (долго)</option><option value=256>256 (очень долго)</option></select>
 <button id=go>Сгенерировать</button><button id=cx style="background:#a33;display:none">Отмена</button>
-<div id=st></div><model-viewer id=mv camera-controls auto-rotate shadow-intensity=1></model-viewer><a class=d id=dl download=model.glb>⬇ Скачать .glb</a>
+<div id=st></div><model-viewer id=mv camera-controls auto-rotate shadow-intensity=1></model-viewer><a class=d id=dl download=model.glb target=_blank>⬇ Скачать .glb</a><div id=lk style="word-break:break-all;color:#999;font-size:13px;margin-top:8px"></div>
 <script>
 const $=i=>document.getElementById(i);let jid=null;
 $('f').onchange=e=>{const f=e.target.files[0];if(f){$('pv').src=URL.createObjectURL(f);$('pv').style.display='block'}};
@@ -27,9 +27,8 @@ $('go').onclick=async()=>{const f=$('f').files[0];if(!f){$('st').textContent='В
  jid=(await r.json()).id;const t0=Date.now();
  while(true){await new Promise(r=>setTimeout(r,3000));const j=await (await fetch('/jobs/'+jid)).json();const p=j.progress||{};
   $('st').textContent=(p.stage=='decoding'?'Строю сетку (это долго, не закрывай страницу)':p.stage=='export'?'Экспорт .glb':j.status+(p.total?` ${p.completed}/${p.total}`:''))+` · ${Math.round((Date.now()-t0)/1000)} c`;
-  if(j.status=='completed'){const bin=atob(j.result.glb_b64),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);
-   const u=URL.createObjectURL(new Blob([a],{type:'model/gltf-binary'}));$('mv').src=u;$('mv').style.display='block';$('dl').href=u;$('dl').style.display='inline-block';
-   $('st').textContent=`Готово: ${j.result.vertices} вершин, ${j.result.faces} граней · ${Math.round((Date.now()-t0)/1000)} c`;break}
+  if(j.status=='completed'){const u=j.result.glb_url;$('mv').src=u;$('mv').style.display='block';$('dl').href=u;$('dl').style.display='inline-block';$('lk').textContent='Если кнопка не качает, открой в обычном браузере: '+location.origin+u;
+   $('st').textContent=`Готово: ${j.result.vertices} вершин, ${j.result.faces} граней, ${(j.result.size/1048576).toFixed(1)} МБ · ${Math.round((Date.now()-t0)/1000)} c`;break}
   if(j.status=='failed'||j.status=='cancelled'){$('st').textContent=j.status+': '+((j.error||{}).message||'');break}}
  }catch(e){$('st').textContent='Ошибка: '+e}
  $('go').disabled=false;$('cx').style.display='none'};
@@ -74,7 +73,8 @@ def run(job, body):
             raise RuntimeError('Поверхность не найдена: слишком мало шагов или слишком грубая сетка. Поставь минимум 10 шагов и сетку 64+')
         job['progress'] = {'stage': 'export', 'completed': steps, 'total': steps}; print('export glb', flush=True)
         b = io.BytesIO(); mesh.export(b, file_type='glb')
-        job['result'] = {'format': 'glb', 'glb_b64': base64.b64encode(b.getvalue()).decode(),
+        job['glb'] = b.getvalue()
+        job['result'] = {'format': 'glb', 'glb_url': f"/jobs/{job['id']}/model.glb", 'size': len(job['glb']),
                          'vertices': int(len(mesh.vertices)), 'faces': int(len(mesh.faces)), 'seed': seed}
         job['status'] = 'completed'
     except Exception as e:
@@ -92,8 +92,18 @@ class H(BaseHTTPRequestHandler):
     def do_OPTIONS(self): self._send(204)
     def do_GET(self):
         if self.path.startswith('/jobs/'):
-            j = JOBS.get(self.path.split('/')[2].split('?')[0])
-            return self._send(200, {k: v for k, v in j.items() if k != 'cancel'}) if j else self._send(404, {'error': 'no job'})
+            parts = self.path.split('?')[0].split('/')
+            j = JOBS.get(parts[2]) if len(parts) > 2 else None
+            if not j: return self._send(404, {'error': 'no job'})
+            if len(parts) > 3 and parts[3] == 'model.glb':
+                if not j.get('glb'): return self._send(404, {'error': 'not ready'})
+                d = j['glb']; self.send_response(200); self.send_header('Content-Type', 'model/gltf-binary')
+                self.send_header('Content-Disposition', 'attachment; filename="model.glb"')
+                self.send_header('Access-Control-Allow-Origin', '*'); self.send_header('Content-Length', str(len(d)))
+                self.end_headers(); return self.wfile.write(d)
+            out = {k: v for k, v in j.items() if k not in ('cancel', 'glb')}
+            if 'b64=1' in self.path and j.get('glb'): out['result'] = dict(out['result'], glb_b64=base64.b64encode(j['glb']).decode())
+            return self._send(200, out)
         if self.path.startswith('/ui') or (self.path.split('?')[0] == '/' and 'text/html' in (self.headers.get('Accept') or '')):
             d = UI.encode(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(d))); self.end_headers(); return self.wfile.write(d)
