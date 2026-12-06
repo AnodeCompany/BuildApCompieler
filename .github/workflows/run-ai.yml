@@ -306,7 +306,7 @@ jobs:
             sleep 5
           done
           if ! curl -sf http://127.0.0.1:8080/ >/dev/null; then
-            wait $PID; RC=$?
+            RC=0; wait $PID || RC=$?
             echo "::error::Hunyuan3D server rc=$RC: $(grep -vE 'Qt Plugin|Cannot load library|^$' server.log | tail -n 25 | tr '\n' '|' | cut -c1-1500)"
             tail -80 server.log; exit 1
           fi
