@@ -70,6 +70,8 @@ def run(job, body):
         t0 = time.time(); print(f'generate: steps={steps} octree={octree}', flush=True)
         try: mesh = PIPE['shape'](**kw, callback=cb, callback_steps=1)[0]
         except TypeError: mesh = PIPE['shape'](**kw)[0]
+        if mesh is None:
+            raise RuntimeError('Поверхность не найдена: слишком мало шагов или слишком грубая сетка. Поставь минимум 10 шагов и сетку 64+')
         job['progress'] = {'stage': 'export', 'completed': steps, 'total': steps}; print('export glb', flush=True)
         b = io.BytesIO(); mesh.export(b, file_type='glb')
         job['result'] = {'format': 'glb', 'glb_b64': base64.b64encode(b.getvalue()).decode(),
