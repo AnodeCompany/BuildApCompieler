@@ -1,5 +1,5 @@
 """Мини-сервер Hunyuan3D 2.0 (только геометрия, CPU). Картинка -> .glb. Асинхронные задачи + опрос."""
-import base64, io, json, os, random, threading, time, uuid, traceback
+import sys, base64, io, json, os, random, threading, time, uuid, traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from PIL import Image
 
@@ -79,5 +79,9 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    threading.Thread(target=load, daemon=True).start()
+    def safe_load():
+        try: load()
+        except BaseException:
+            traceback.print_exc(); sys.stdout.flush(); sys.stderr.flush(); os._exit(1)   # упасть сразу, а не висеть
+    threading.Thread(target=safe_load, daemon=True).start()
     ThreadingHTTPServer(('127.0.0.1', 8080), H).serve_forever()
