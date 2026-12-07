@@ -1,7 +1,12 @@
 package com.anode.aichat
 
 import android.annotation.SuppressLint
+import android.Manifest
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.content.ContentValues
 import android.net.Uri
@@ -15,6 +20,9 @@ import android.webkit.*
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -105,6 +113,39 @@ class MainActivity : AppCompatActivity() {
 
     // Мост для кнопки «Сохранить» на странице генерации картинок
     inner class Bridge {
+        // Уведомление «модель готова» (WebView не умеет Notification API)
+        @JavascriptInterface
+        fun notify(title: String, text: String) {
+            try {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+                if (Build.VERSION.SDK_INT >= 26) {
+                    val ch = NotificationChannel("jobs", "Готовность генерации", NotificationManager.IMPORTANCE_DEFAULT)
+                    getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+                }
+                val open = PendingIntent.getActivity(this@MainActivity, 0,
+                    Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                val n = NotificationCompat.Builder(this@MainActivity, "jobs")
+                    .setSmallIcon(R.drawable.ic_fg).setContentTitle(title).setContentText(text)
+                    .setContentIntent(open).setAutoCancel(true).build()
+                NotificationManagerCompat.from(this@MainActivity).notify((System.currentTimeMillis() % 100000).toInt(), n)
+            } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun requestNotifications() {
+            if (Build.VERSION.SDK_INT >= 33 &&
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                runOnUiThread { requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2001) }
+        }
+
+        // Скачивание .glb во внешнем браузере/загрузчике
+        @JavascriptInterface
+        fun download(url: String) {
+            runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        }
+
         @JavascriptInterface
         fun save(b64: String, fmt: String): String = try {
             val bytes = Base64.decode(b64, Base64.DEFAULT)

@@ -20,8 +20,8 @@ on:
           - gpt-oss-20b          # [МОНСТР] OpenAI gpt-oss 20B MoE (MXFP4) — ~12 ГБ, с размышлениями
           - 'z-image-turbo (6B · Q4_K)'          # [КАРТИНКИ] Z-Image Turbo 6B (энкодер Qwen3-4B Q4_K_M) — ~6.5 ГБ, 8 шагов, понимает русский
           - 'sd-turbo (1.3B · FP16)'             # [КАРТИНКИ] SD Turbo 1.3B — ~2 ГБ, 512x512, секунды
-          - 'hunyuan3d-mini (0.6B · 3D)'         # [3D] Hunyuan3D 2.0 mini — картинка → 3D-модель (.glb), только форма, ~6 ГБ ОЗУ
-          - 'hunyuan3d-2 (1.1B · 3D)'            # [3D] Hunyuan3D 2.0 — картинка → 3D-модель (.glb), только форма, ~10 ГБ ОЗУ на CPU
+          - 'hunyuan3d-mini (0.6B · 3D)'         # [3D] Hunyuan3D 2.0 mini — картинка → 3D-модель (.glb), форма + цвет по картинке, ~6 ГБ ОЗУ
+          - 'hunyuan3d-2 (1.1B · 3D)'            # [3D] Hunyuan3D 2.0 — картинка → 3D-модель (.glb), форма + цвет по картинке, ~10 ГБ ОЗУ на CPU
           - 'sdxl-turbo (3.5B · FP16)'           # [КАРТИНКИ] SDXL Turbo 3.5B — ~7 ГБ, 512x512, баланс
       uncensored:
         description: 'Без цензуры (работает только для qwen35-9b и qwen35-4b)'
@@ -205,10 +205,10 @@ jobs:
           sudo apt-get install -y -qq libopengl0 libglu1-mesa libgl1 libxrender1 >/dev/null 2>&1 || true
           pip install -q torch torchvision --index-url https://download.pytorch.org/whl/cpu
           pip install -q "transformers==4.46.3" "diffusers==0.31.0" "huggingface_hub<1.0" "numpy<2" accelerate safetensors einops omegaconf pyyaml tqdm numpy pillow \
-            trimesh pymeshlab opencv-python-headless scikit-image rembg onnxruntime huggingface_hub
+            trimesh scipy pymeshlab opencv-python-headless scikit-image rembg onnxruntime huggingface_hub
           git clone -q --depth 1 https://github.com/Tencent-Hunyuan/Hunyuan3D-2 /home/runner/h3d
           echo "PYTHONPATH=/home/runner/h3d" >> $GITHUB_ENV
-          cp hunyuan3d/server.py /home/runner/h3d_server.py   # workspace очищается git rm при публикации туннеля
+          mkdir -p /home/runner/h3d_app && cp hunyuan3d/*.py hunyuan3d/*.html /home/runner/h3d_app/   # workspace очищается git rm при публикации туннеля
       - name: "[3d] Download model"
         if: ${{ env.H3D == 'true' }}
         env: { HF_HUB_DISABLE_PROGRESS_BARS: '1' }
@@ -298,7 +298,7 @@ jobs:
       - name: "[3d] Start Hunyuan3D server"
         if: ${{ env.H3D == 'true' }}
         run: |
-          PYTHONFAULTHANDLER=1 nohup python -u /home/runner/h3d_server.py > server.log 2>&1 &
+          PYTHONFAULTHANDLER=1 nohup python -u /home/runner/h3d_app/server.py > server.log 2>&1 &
           PID=$!
           for i in $(seq 1 180); do
             curl -sf http://127.0.0.1:8080/ && break
