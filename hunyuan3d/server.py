@@ -155,7 +155,9 @@ class H(BaseHTTPRequestHandler):
                 self.end_headers(); return self.wfile.write(d)
             out = public(j, 'b64=1' in self.path); out['now'] = time.time()
             return self._send(200, out)
-        if self.path.startswith('/ui') or (self.path.split('?')[0] == '/' and 'text/html' in (self.headers.get('Accept') or '')):
+        ua = self.headers.get('User-Agent') or ''
+        is_browser = 'text/html' in (self.headers.get('Accept') or '') or ua.startswith('Mozilla')   # браузеры и WebView; curl/проверки готовности получают JSON
+        if self.path.startswith('/ui') or (self.path.split('?')[0] in ('', '/', '/index.html') and is_browser):
             d = load_ui().encode(); self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8')
             self.send_header('Content-Length', str(len(d))); self.end_headers(); return self.wfile.write(d)
         if self.path.startswith('/capabilities'):
