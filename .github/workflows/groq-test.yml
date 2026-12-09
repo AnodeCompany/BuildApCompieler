@@ -1,0 +1,13 @@
+name: Groq test
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test key and model
+        env:
+          K: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          echo "== models"; curl -s -o m.json -w "HTTP %{http_code}\n" https://api.groq.com/openai/v1/models -H "Authorization: Bearer $K"
+          python3 -c "import json;print([m['id'] for m in json.load(open('m.json')).get('data',[])])" || head -c 300 m.json
+          echo "== chat"; curl -s -w "\nHTTP %{http_code}\n" https://api.groq.com/openai/v1/chat/completions -H "Authorization: Bearer $K" -H "Content-Type: application/json" -d '{"model":"llama-3.3-70b-versatile","response_format":{"type":"json_object"},"messages":[{"role":"system","content":"Отвечай JSON"},{"role":"user","content":"Верни {\"say\":\"привет\"}"}]}' | head -c 600
