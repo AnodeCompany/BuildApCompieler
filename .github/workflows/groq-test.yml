@@ -1,5 +1,7 @@
 name: Groq test
-on: workflow_dispatch
+on:
+  push:
+    paths: [".github/workflows/groq-test.yml"]
 jobs:
   test:
     runs-on: ubuntu-latest

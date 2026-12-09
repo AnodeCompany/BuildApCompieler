@@ -2,6 +2,7 @@ name: Build mod
 
 on:
   push:
+    paths-ignore: [".github/workflows/groq-test.yml"]
   workflow_dispatch:
 
 permissions:
