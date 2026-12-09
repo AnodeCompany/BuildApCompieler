@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="crystalsword"
+version="${mod_version}"
+displayName="Crystal Sword"
+logoFile="logo.png"
+authors="You"
+description='''
+Adds the Crystal Blade, a new sword.
+'''
+
+[[dependencies.crystalsword]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.crystalsword]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
