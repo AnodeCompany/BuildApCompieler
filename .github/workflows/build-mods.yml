@@ -32,3 +32,15 @@ jobs:
         with:
           name: ${{ matrix.mod }}-jar
           path: mods/${{ matrix.mod }}/build/libs/*.jar
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: jars, merge-multiple: true }
+      - name: Publish release
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          ls -lh jars
+          gh release delete mods --yes --cleanup-tag || true
+          gh release create mods jars/*.jar --target "$GITHUB_SHA" --title "Forge mods (jar)" --notes "smartvillagers + handfix, Forge 1.20.1"
