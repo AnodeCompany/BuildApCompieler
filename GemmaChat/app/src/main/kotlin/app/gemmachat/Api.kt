@@ -35,7 +35,7 @@ object Api {
     }
 
     /** Стримит ответ модели; onDelta вызывается на каждый кусок текста. Отмена корпутины рвёт соединение. */
-    suspend fun stream(p: Provider, model: String, history: List<Msg>, onDelta: suspend (String) -> Unit) =
+    suspend fun stream(p: Provider, model: String, history: List<Msg>, onThought: suspend () -> Unit = {}, onDelta: suspend (String) -> Unit) =
         withContext(Dispatchers.IO) {
             val base = p.baseUrl.trim().trimEnd('/')
             val (url, body) = when (p.type) {
@@ -44,6 +44,8 @@ object Api {
             }
             val cur = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>(null)
             val handle = coroutineContext[Job]?.invokeOnCompletion { if (it != null) cur.get()?.disconnect() }
+            var got = false
+            var why = ""
             try {
                 val vs = variants(p, url)
                 var conn: HttpURLConnection? = null
@@ -74,10 +76,18 @@ object Api {
                         val data = line.removePrefix("data:").trim()
                         if (data.isEmpty() || data == "[DONE]") continue
                         val chunk = runCatching { JSONObject(data) }.getOrNull() ?: continue
-                        val piece = if (p.type == ApiType.GEMINI) geminiDelta(chunk) else openAiDelta(chunk)
-                        if (piece.isNotEmpty()) onDelta(piece)
+                        if (p.type == ApiType.GEMINI) {
+                            if (geminiHasThought(chunk)) onThought()
+                            val piece = geminiDelta(chunk)
+                            if (piece.isNotEmpty()) { got = true; onDelta(piece) }
+                            geminiWhy(chunk).takeIf { it.isNotEmpty() }?.let { why = it }
+                        } else {
+                            val piece = openAiDelta(chunk)
+                            if (piece.isNotEmpty()) { got = true; onDelta(piece) }
+                        }
                     }
                 }
+                if (!got) throw RuntimeException("Модель не вернула текст" + if (why.isNotEmpty()) " (причина: $why)" else ". Попробуй другую модель или переформулируй.")
             } catch (e: IOException) {
                 throw RuntimeException(friendly(e, p.baseUrl), e)
             } finally {
@@ -186,6 +196,19 @@ object Api {
             if (!part.optBoolean("thought")) sb.append(part.optString("text"))
         }
         return sb.toString()
+    }
+
+    private fun geminiHasThought(o: JSONObject): Boolean {
+        val parts = o.optJSONArray("candidates")?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts") ?: return false
+        for (i in 0 until parts.length()) if (parts.getJSONObject(i).optBoolean("thought")) return true
+        return false
+    }
+
+    private fun geminiWhy(o: JSONObject): String {
+        val b = o.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
+        if (b.isNotEmpty()) return b
+        val f = o.optJSONArray("candidates")?.optJSONObject(0)?.optString("finishReason").orEmpty()
+        return if (f == "STOP") "" else f
     }
 
     private fun openAiDelta(o: JSONObject): String {

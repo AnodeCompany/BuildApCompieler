@@ -121,10 +121,12 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
             var last = 0L
             var err: String? = null
             try {
-                Api.stream(p, model, history) { d ->
+                Api.stream(p, model, history, onThought = {
+                    if (sb.isEmpty()) withContext(Dispatchers.Main.immediate) { setMsg(chatId, aid, "💭 Модель думает…", false) }
+                }) { d ->
                     sb.append(d)
                     val t = SystemClock.uptimeMillis()
-                    if (t - last >= 50) { // троттлинг UI; состояние пишем только из главного потока
+                    if (last == 0L || t - last >= 50) { // троттлинг UI; состояние пишем только из главного потока
                         last = t
                         val snap = sb.toString()
                         withContext(Dispatchers.Main.immediate) { setMsg(chatId, aid, snap, false) }
