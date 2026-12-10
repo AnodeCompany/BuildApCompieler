@@ -35,7 +35,25 @@ object Api {
     }
 
     /** Стримит ответ модели; onDelta вызывается на каждый кусок текста. Отмена корпутины рвёт соединение. */
-    suspend fun stream(p: Provider, model: String, history: List<Msg>, onThought: suspend () -> Unit = {}, onDelta: suspend (String) -> Unit) =
+    /** Повторяет запрос при временных ошибках сервера (429/500/502/503/504), пока ответ не начал приходить. */
+    suspend fun stream(p: Provider, model: String, history: List<Msg>, onThought: suspend () -> Unit = {}, onDelta: suspend (String) -> Unit) {
+        var emitted = false
+        var attempt = 0
+        while (true) {
+            try {
+                streamOnce(p, model, history, onThought) { emitted = true; onDelta(it) }
+                return
+            } catch (e: RuntimeException) {
+                val transient = Regex("\\(HTTP (429|500|502|503|504)\\)").containsMatchIn(e.message.orEmpty())
+                if (emitted || !transient || attempt >= 4) throw e
+                attempt++
+                onThought()
+                kotlinx.coroutines.delay(1500L * attempt)
+            }
+        }
+    }
+
+    private suspend fun streamOnce(p: Provider, model: String, history: List<Msg>, onThought: suspend () -> Unit, onDelta: suspend (String) -> Unit) =
         withContext(Dispatchers.IO) {
             val base = p.baseUrl.trim().trimEnd('/')
             val (url, body) = when (p.type) {
