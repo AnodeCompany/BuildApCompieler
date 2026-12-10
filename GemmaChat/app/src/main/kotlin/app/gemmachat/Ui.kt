@@ -511,6 +511,9 @@ private fun ProviderDialog(initial: Provider?, canDelete: Boolean, onSave: (Prov
     var key by remember { mutableStateOf(initial?.apiKey ?: "") }
     var models by remember { mutableStateOf(initial?.models?.joinToString(", ") ?: "gemma-3-27b-it") }
     var show by remember { mutableStateOf(false) }
+    var testing by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
 
     val list = models.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     val ok = name.isNotBlank() && url.isNotBlank() && list.isNotEmpty() && (type == ApiType.OPENAI || key.isNotBlank())
@@ -540,6 +543,21 @@ private fun ProviderDialog(initial: Provider?, canDelete: Boolean, onSave: (Prov
                     models, { models = it }, label = { Text("Название модели") }, modifier = Modifier.fillMaxWidth(),
                     supportingText = { Text("Можно несколько через запятую") },
                 )
+                OutlinedButton(
+                    enabled = ok && !testing,
+                    onClick = {
+                        testing = true; result = null
+                        val draft = Provider("t", name.trim(), type, url.trim(), key.trim(), list)
+                        scope.launch { result = Api.test(draft, list.first()); testing = false }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(if (testing) "Проверяю…" else "Проверить подключение") }
+                result?.let {
+                    Text(
+                        it, style = MaterialTheme.typography.bodySmall,
+                        color = if (it.startsWith("✅")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         },
         confirmButton = {

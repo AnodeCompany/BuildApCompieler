@@ -7,47 +7,66 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.InputStreamReader
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.URLEncoder
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 import kotlin.coroutines.coroutineContext
 
 object Api {
+    private class Variant(val url: String, val headers: Map<String, String>)
+
+    /** Способы передачи ключа. Для Gemini пробуем несколько: новые ключи «AQ.…» иногда принимаются не через заголовок. */
+    private fun variants(p: Provider, url: String): List<Variant> {
+        val key = p.apiKey.trim()
+        return when (p.type) {
+            ApiType.GEMINI -> listOf(
+                Variant(url, mapOf("x-goog-api-key" to key)),
+                Variant(url + (if ('?' in url) "&" else "?") + "key=" + URLEncoder.encode(key, "UTF-8"), emptyMap()),
+                Variant(url, mapOf("Authorization" to "Bearer $key")),
+            )
+            ApiType.OPENAI -> listOf(Variant(url, if (key.isEmpty()) emptyMap() else mapOf("Authorization" to "Bearer $key")))
+        }
+    }
+
     /** Стримит ответ модели; onDelta вызывается на каждый кусок текста. Отмена корпутины рвёт соединение. */
     suspend fun stream(p: Provider, model: String, history: List<Msg>, onDelta: suspend (String) -> Unit) =
         withContext(Dispatchers.IO) {
             val base = p.baseUrl.trim().trimEnd('/')
-            val (url, body, headers) = when (p.type) {
-                ApiType.GEMINI -> Triple(
-                    "$base/models/$model:streamGenerateContent?alt=sse",
-                    geminiBody(history),
-                    mapOf("x-goog-api-key" to p.apiKey.trim()),
-                )
-                ApiType.OPENAI -> Triple(
-                    if (base.endsWith("/chat/completions")) base else "$base/chat/completions",
-                    openAiBody(model, history),
-                    if (p.apiKey.isBlank()) emptyMap() else mapOf("Authorization" to "Bearer ${p.apiKey.trim()}"),
-                )
+            val (url, body) = when (p.type) {
+                ApiType.GEMINI -> "$base/models/$model:streamGenerateContent?alt=sse" to geminiBody(history)
+                ApiType.OPENAI -> (if (base.endsWith("/chat/completions")) base else "$base/chat/completions") to openAiBody(model, history)
             }
-            val conn = URL(url).openConnection() as HttpURLConnection
-            val job = coroutineContext[Job]
-            val handle = job?.invokeOnCompletion { if (it != null) conn.disconnect() }
+            @Volatile var cur: HttpURLConnection? = null
+            val handle = coroutineContext[Job]?.invokeOnCompletion { if (it != null) cur?.disconnect() }
             try {
-                conn.requestMethod = "POST"
-                conn.connectTimeout = 20_000
-                conn.readTimeout = 120_000
-                conn.doOutput = true
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.setRequestProperty("Accept", "text/event-stream")
-                headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
-                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    val err = (conn.errorStream ?: conn.inputStream)?.bufferedReader()?.readText().orEmpty()
+                val vs = variants(p, url)
+                var conn: HttpURLConnection? = null
+                for ((i, v) in vs.withIndex()) {
+                    val c = URL(v.url).openConnection() as HttpURLConnection
+                    cur = c
+                    c.requestMethod = "POST"
+                    c.connectTimeout = 20_000
+                    c.readTimeout = 120_000
+                    c.doOutput = true
+                    c.setRequestProperty("Content-Type", "application/json")
+                    c.setRequestProperty("Accept", "text/event-stream")
+                    v.headers.forEach { (k, value) -> c.setRequestProperty(k, value) }
+                    c.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    val code = c.responseCode
+                    if (code in 200..299) { conn = c; break }
+                    val err = (c.errorStream ?: c.inputStream)?.bufferedReader()?.readText().orEmpty()
+                    c.disconnect()
+                    if ((code == 401 || code == 403) && i < vs.lastIndex) continue // пробуем другой способ авторизации
                     throw RuntimeException(errorText(code, err))
                 }
-                BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { r ->
+                val ok = conn ?: throw RuntimeException("Не удалось авторизоваться")
+                BufferedReader(InputStreamReader(ok.inputStream, Charsets.UTF_8)).use { r ->
                     while (true) {
                         coroutineContext.ensureActive()
                         val line = r.readLine() ?: break
@@ -59,11 +78,39 @@ object Api {
                         if (piece.isNotEmpty()) onDelta(piece)
                     }
                 }
+            } catch (e: IOException) {
+                throw RuntimeException(friendly(e, p.baseUrl), e)
             } finally {
                 handle?.dispose()
-                conn.disconnect()
+                cur?.disconnect()
             }
         }
+
+    /** Проверка подключения: короткий настоящий запрос к модели. Никогда не бросает исключений. */
+    suspend fun test(p: Provider, model: String): String {
+        val sb = StringBuilder()
+        return try {
+            stream(p, model, listOf(Msg("t", "user", "Ответь одним словом: ок", 0))) { sb.append(it) }
+            if (sb.isBlank()) "⚠ Сервер ответил, но текста нет. Проверь название модели."
+            else "✅ Работает. Ответ модели: " + sb.toString().trim().take(80)
+        } catch (e: Exception) {
+            "✖ " + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    private fun friendly(e: IOException, baseUrl: String): String {
+        val host = runCatching { URL(baseUrl.trim()).host }.getOrDefault(baseUrl)
+        return when (e) {
+            is UnknownHostException ->
+                "Не удаётся найти адрес $host. Проверь интернет (Wi-Fi/мобильные данные) и приватный DNS. " +
+                "Если сервис недоступен в твоём регионе — включи VPN или впиши адрес своего прокси в настройках API."
+            is SocketTimeoutException, is ConnectException ->
+                "Нет ответа от $host (таймаут). Проверь интернет; если сайт заблокирован в твоей сети — включи VPN или укажи прокси-адрес в настройках API."
+            is SSLException ->
+                "Ошибка защищённого соединения с $host: ${e.message}. Проверь дату и время на телефоне, отключи VPN/прокси с подменой сертификата."
+            else -> "Сетевая ошибка: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
 
     private fun usable(h: List<Msg>): List<Msg> {
         val l = h.filter { !it.error && it.text.isNotBlank() }
@@ -111,9 +158,9 @@ object Api {
                 ?: j.optJSONArray("error")?.optJSONObject(0)?.optJSONObject("error")?.optString("message")
         }.getOrNull()
         val hint = when (code) {
-            400 -> "Неверный запрос или модель"
-            401, 403 -> "Неверный или не разрешённый API-ключ"
-            404 -> "Модель или адрес не найдены"
+            400 -> "Неверный запрос, модель или регион не поддерживается"
+            401, 403 -> "Ключ не принят (проверь, что он скопирован целиком и API включён)"
+            404 -> "Модель или адрес не найдены — проверь название модели"
             429 -> "Превышен лимит запросов, подожди немного"
             else -> "Ошибка сервера"
         }
