@@ -42,14 +42,14 @@ object Api {
                 ApiType.GEMINI -> "$base/models/$model:streamGenerateContent?alt=sse" to geminiBody(history)
                 ApiType.OPENAI -> (if (base.endsWith("/chat/completions")) base else "$base/chat/completions") to openAiBody(model, history)
             }
-            @Volatile var cur: HttpURLConnection? = null
-            val handle = coroutineContext[Job]?.invokeOnCompletion { if (it != null) cur?.disconnect() }
+            val cur = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>(null)
+            val handle = coroutineContext[Job]?.invokeOnCompletion { if (it != null) cur.get()?.disconnect() }
             try {
                 val vs = variants(p, url)
                 var conn: HttpURLConnection? = null
                 for ((i, v) in vs.withIndex()) {
                     val c = URL(v.url).openConnection() as HttpURLConnection
-                    cur = c
+                    cur.set(c)
                     c.requestMethod = "POST"
                     c.connectTimeout = 20_000
                     c.readTimeout = 120_000
@@ -82,7 +82,7 @@ object Api {
                 throw RuntimeException(friendly(e, p.baseUrl), e)
             } finally {
                 handle?.dispose()
-                cur?.disconnect()
+                cur.get()?.disconnect()
             }
         }
 
