@@ -1,0 +1,23 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="MIT"
+
+[[mods]]
+modId="smartvillagers"
+version="1.0.0"
+displayName="Smart Villagers"
+description='''Умные жители: имена, профессии, мэрия, налоги, репутация, строительство домов, развитие и размножение.'''
+
+[[dependencies.smartvillagers]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.smartvillagers]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"

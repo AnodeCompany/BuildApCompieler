@@ -1,0 +1,4 @@
+{ "type": "minecraft:crafting_shaped",
+  "pattern": ["SBS", "SES", "SSS"],
+  "key": { "S": { "item": "minecraft:stone_bricks" }, "B": { "item": "minecraft:bell" }, "E": { "item": "minecraft:emerald_block" } },
+  "result": { "item": "smartvillagers:town_hall" } }
