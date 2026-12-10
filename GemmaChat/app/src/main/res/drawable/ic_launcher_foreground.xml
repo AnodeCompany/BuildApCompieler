@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- пузырь чата с хвостиком -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M38,30 L70,30 A8,8 0 0 1 78,38 L78,60 A8,8 0 0 1 70,68 L47,68 L34,80 L36,68 L38,68 A8,8 0 0 1 30,60 L30,38 A8,8 0 0 1 38,30 Z"/>
+    <!-- большая искра ИИ -->
+    <path android:fillColor="#FF5B3FD8"
+        android:pathData="M52,40 C52.8,46 54.6,47.8 60.6,48.6 C54.6,49.4 52.8,51.2 52,57.2 C51.2,51.2 49.4,49.4 43.4,48.6 C49.4,47.8 51.2,46 52,40 Z"/>
+    <!-- малая искра -->
+    <path android:fillColor="#FF2979FF"
+        android:pathData="M64,45 C64.4,48 65.3,48.9 68.3,49.3 C65.3,49.7 64.4,50.6 64,53.6 C63.6,50.6 62.7,49.7 59.7,49.3 C62.7,48.9 63.6,48 64,45 Z"/>
+</vector>
