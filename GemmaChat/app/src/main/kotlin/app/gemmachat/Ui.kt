@@ -513,6 +513,8 @@ private fun ProviderDialog(initial: Provider?, canDelete: Boolean, onSave: (Prov
     var show by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
+    var avail by remember { mutableStateOf<List<String>?>(null) }
+    var loadingList by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val list = models.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -552,6 +554,30 @@ private fun ProviderDialog(initial: Provider?, canDelete: Boolean, onSave: (Prov
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text(if (testing) "Проверяю…" else "Проверить подключение") }
+                OutlinedButton(
+                    enabled = url.isNotBlank() && (type == ApiType.OPENAI || key.isNotBlank()) && !loadingList,
+                    onClick = {
+                        loadingList = true; result = null
+                        val draft = Provider("t", name.trim(), type, url.trim(), key.trim(), list.ifEmpty { listOf("x") })
+                        scope.launch {
+                            try { avail = Api.listModels(draft) } catch (e: Exception) { result = "✖ " + (e.message ?: e.javaClass.simpleName) }
+                            loadingList = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(if (loadingList) "Загружаю…" else "Список доступных моделей") }
+                avail?.let { l ->
+                    Text(
+                        if (l.isEmpty()) "Моделей не найдено" else "Нажми на модель, чтобы подставить:",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    l.take(80).forEach { m ->
+                        Text(
+                            m, color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.fillMaxWidth().clickable { models = m; result = null }.padding(vertical = 6.dp),
+                        )
+                    }
+                }
                 result?.let {
                     Text(
                         it, style = MaterialTheme.typography.bodySmall,

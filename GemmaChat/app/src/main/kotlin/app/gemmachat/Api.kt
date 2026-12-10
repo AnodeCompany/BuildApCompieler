@@ -98,6 +98,48 @@ object Api {
         }
     }
 
+    /** Список моделей, доступных по этому ключу (для Gemini — только с generateContent). */
+    suspend fun listModels(p: Provider): List<String> = withContext(Dispatchers.IO) {
+        val base = p.baseUrl.trim().trimEnd('/')
+        val url = if (p.type == ApiType.GEMINI) "$base/models?pageSize=200" else "$base/models"
+        try {
+            val vs = variants(p, url)
+            for ((i, v) in vs.withIndex()) {
+                val c = URL(v.url).openConnection() as HttpURLConnection
+                try {
+                    c.connectTimeout = 20_000
+                    c.readTimeout = 30_000
+                    v.headers.forEach { (k, value) -> c.setRequestProperty(k, value) }
+                    val code = c.responseCode
+                    if (code in 200..299) {
+                        val j = JSONObject(c.inputStream.bufferedReader().readText())
+                        val out = ArrayList<String>()
+                        if (p.type == ApiType.GEMINI) {
+                            val a = j.optJSONArray("models") ?: JSONArray()
+                            for (k in 0 until a.length()) {
+                                val m = a.getJSONObject(k)
+                                val methods = m.optJSONArray("supportedGenerationMethods")
+                                var gen = methods == null
+                                if (methods != null) for (q in 0 until methods.length()) if (methods.getString(q) == "generateContent") gen = true
+                                if (gen) out += m.getString("name").removePrefix("models/")
+                            }
+                        } else {
+                            val a = j.optJSONArray("data") ?: JSONArray()
+                            for (k in 0 until a.length()) out += a.getJSONObject(k).getString("id")
+                        }
+                        return@withContext out.sortedWith(compareBy({ !it.startsWith("gemma") }, { it }))
+                    }
+                    val err = (c.errorStream ?: c.inputStream)?.bufferedReader()?.readText().orEmpty()
+                    if ((code == 401 || code == 403) && i < vs.lastIndex) continue
+                    throw RuntimeException(errorText(code, err))
+                } finally { c.disconnect() }
+            }
+            emptyList()
+        } catch (e: IOException) {
+            throw RuntimeException(friendly(e, p.baseUrl), e)
+        }
+    }
+
     private fun friendly(e: IOException, baseUrl: String): String {
         val host = runCatching { URL(baseUrl.trim()).host }.getOrDefault(baseUrl)
         return when (e) {
