@@ -1,0 +1,91 @@
+name: Build SECURETG APK
+on:
+  push:
+    branches: [securetg]
+    paths: ['SecureTG/**', '.github/workflows/build-securetg.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  TD_COMMIT: ba53e6aefe05047ca11c476bfad519c5d580e7d5
+  NDK_VERSION: 23.2.8568313
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+
+      - name: Restore TDLib build
+        id: tdcache
+        uses: actions/cache@v4
+        with:
+          path: tdlib-out
+          key: tdlib-${{ env.TD_COMMIT }}-arm64-ndk23-v1
+
+      - name: Build TDLib (native + Java API)
+        if: steps.tdcache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          sudo apt-get update -y
+          sudo apt-get install -y gperf php-cli ninja-build
+          SDKM="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          MYSDK="$HOME/asdk"
+          mkdir -p "$MYSDK"
+          yes | "$SDKM" --sdk_root="$MYSDK" --licenses > /dev/null || true
+          "$SDKM" --sdk_root="$MYSDK" "ndk;$NDK_VERSION" "cmake;3.22.1" "platforms;android-34" > /dev/null
+          git init td
+          cd td
+          git remote add origin https://github.com/tdlib/td.git
+          git fetch --depth 1 origin "$TD_COMMIT"
+          git checkout FETCH_HEAD
+          cd example/android
+          ./build-openssl.sh "$MYSDK" "$NDK_VERSION" third-party/openssl
+          ./build-tdlib.sh "$MYSDK" "$NDK_VERSION" third-party/openssl c++_static Java 24 "arm64-v8a"
+          mkdir -p "$GITHUB_WORKSPACE/tdlib-out"
+          cp -r tdlib/java tdlib/libs "$GITHUB_WORKSPACE/tdlib-out/"
+          "$MYSDK/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded "$GITHUB_WORKSPACE/tdlib-out/libs/arm64-v8a/libtdjni.so"
+          ls -la "$GITHUB_WORKSPACE/tdlib-out/libs/arm64-v8a/"
+
+      - name: Add TDLib to app
+        run: |
+          mkdir -p SecureTG/app/src/main/jniLibs SecureTG/app/src/main/java
+          cp -r tdlib-out/libs/* SecureTG/app/src/main/jniLibs/
+          cp -r tdlib-out/java/org SecureTG/app/src/main/java/
+
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.SECURETG_KS_B64 }}
+          KS_PASS_SECRET: ${{ secrets.SECURETG_KS_PASS }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS_SECRET" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/securetg.jks"
+            echo "KS_PASS=$KS_PASS_SECRET" >> "$GITHUB_ENV"
+            echo "Using persistent signing key"
+          else
+            P=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/securetg.jks" -alias securetg -keyalg RSA -keysize 4096 -validity 36500 -storepass "$P" -keypass "$P" -dname "CN=SecureTG"
+            echo "KS_PASS=$P" >> "$GITHUB_ENV"
+            echo "::warning::No persistent signing key secret: APK signed with a throwaway key (updates over a previous build will not install)"
+          fi
+          echo "KS_PATH=$RUNNER_TEMP/securetg.jks" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Build
+        working-directory: SecureTG
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle :app:assembleRelease --no-daemon 2>&1 | tee build.log || {
+            grep -E "^e: |error:|What went wrong" -A2 build.log | head -60 | while IFS= read -r l; do echo "::error::${l//%/%25}"; done
+            exit 1
+          }
+      - run: cp SecureTG/app/build/outputs/apk/release/app-release.apk SecureTG.apk
+      - name: Publish release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete securetg --yes --cleanup-tag || true
+          gh release create securetg SecureTG.apk --target "$GITHUB_SHA" --prerelease --title "SecureTG" --notes "Multi-account Telegram client (TDLib). Package: app.securetg"
