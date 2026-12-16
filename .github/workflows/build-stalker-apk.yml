@@ -4,7 +4,7 @@ on:
     branches: [stalker-apk]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -42,3 +42,7 @@ jobs:
           $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify build/stalker.apk
       - uses: actions/upload-artifact@v4
         with: { name: stalker-apk, path: build/stalker.apk }
+      - name: Draft release with the APK (visible only to repo collaborators)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create stalker-apk-draft build/stalker.apk --draft --title "STALKER APK (draft)" --notes "" --target $GITHUB_SHA
