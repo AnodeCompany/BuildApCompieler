@@ -27,6 +27,11 @@ func _ready() -> void:
 		{"label": "Выход", "run": _ask_exit},
 	]
 	_build_items()
+	if GameSettings.use_touch():
+		var menu: Control = get_node("Menu")
+		menu.pivot_offset = Vector2(220, 115)
+		menu.scale = Vector2.ONE * 1.45
+		menu.position.y -= 30.0
 
 	_footer.text = ""
 	_footer.append_text(tr("Версия 0.1"))

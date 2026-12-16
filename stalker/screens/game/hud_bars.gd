@@ -5,6 +5,7 @@ extends Control
 static var style := 5
 static var _cache := {}
 
+var phone := false  # на телефоне полосы сверху по центру: снизу их закрывают пальцы
 var health := 100.0
 var stamina := 100.0
 
@@ -40,6 +41,9 @@ func set_values(hp: float, st: float) -> void:
 func _draw() -> void:
 	# без рамки и фона: только два ряда тонких сегментов (сверху здоровье, снизу выносливость)
 	var o := Vector2(24, size.y - 50)
+	if phone:
+		draw_set_transform(Vector2(size.x * 0.5 - 140.0 * 1.3, 20), 0.0, Vector2.ONE * 1.3)
+		o = Vector2.ZERO
 	_bar(o, "seg_hp", health)
 	_bar(o + Vector2(0, 17), "seg_st", stamina)
 
