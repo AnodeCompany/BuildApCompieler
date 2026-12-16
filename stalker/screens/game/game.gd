@@ -98,6 +98,15 @@ func _mat(name: String, scale := 0.4, metal := 0.0, rough := 0.85, tint := Color
 	return mats[key]
 
 
+## Для подвижных предметов: текстура привязана к самому предмету, а не к миру.
+func _local(src: StandardMaterial3D, key: String) -> StandardMaterial3D:
+	if not mats.has(key):
+		var m := src.duplicate() as StandardMaterial3D
+		m.uv1_world_triplanar = false
+		mats[key] = m
+	return mats[key]
+
+
 func _flat(c: Color, rough := 0.9) -> StandardMaterial3D:
 	var key := "flat%s%s" % [c, rough]
 	if mats.has(key):
@@ -283,10 +292,11 @@ func _hangar(pos: Vector3, yaw: float) -> void:
 
 func _props() -> void:
 	var rust := _mat("rust", 0.9, 0.5, 0.6)
+	var barrel_mat := _local(rust, "local_barrel")
 	var steel := _mat("panels", 0.6, 0.6, 0.45, Color(0.55, 0.62, 0.5))
 	for p in [Vector3(5.5, 0, -7), Vector3(6.4, 0, -7.4), Vector3(5.8, 0, -8.1), Vector3(-6, 0, -2.5)]:
-		_barrel(p + Vector3(0, 0.6, 0), Vector3.ZERO, rust)
-	_barrel(Vector3(-4.8, 0.42, -1.6), Vector3(0, 0.7, PI / 2), rust)
+		_barrel(p + Vector3(0, 0.6, 0), Vector3.ZERO, barrel_mat)
+	_barrel(Vector3(-4.8, 0.42, -1.6), Vector3(0, 0.7, PI / 2), barrel_mat)
 	# контейнер
 	var c := _group(Vector3(-9, 0, 5), 1.25)
 	_box(c, Vector3(5.5, 2.4, 2.4), Vector3(0, 1.2, 0), _mat("corrugated", 0.7, 0.4, 0.6, Color(0.55, 0.68, 0.62)))
@@ -297,7 +307,7 @@ func _props() -> void:
 		var cube := BoxShape3D.new()
 		cube.size = Vector3.ONE * d[1]
 		var crate := _body(d[0], Vector3(0, d[2], 0), cube, 40.0 * d[1])
-		_box(crate, cube.size, Vector3.ZERO, steel, false)
+		_box(crate, cube.size, Vector3.ZERO, _local(steel, "local_crate"), false)
 	# бетонные плиты и блоки у въезда
 	var con := _mat("concrete", 0.6, 0, 0.9, Color(0.65, 0.64, 0.6))
 	for i in 4:

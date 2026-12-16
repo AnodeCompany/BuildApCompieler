@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never;
-uniform vec4 color : source_color;
+uniform vec4 color : source_color = vec4(0.72, 0.76, 0.82, 0.35);
 varying vec3 wp;
 uniform vec4 roof_at[3]; // x, z, cos, sin
 uniform vec4 roof_sz[3]; // полуширина, полуглубина, карниз, подъём

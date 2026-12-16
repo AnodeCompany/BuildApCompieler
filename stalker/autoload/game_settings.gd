@@ -52,6 +52,7 @@ func defaults() -> Dictionary:
 		d.render_scale = 0.85
 		d.preset = 2
 		d.fps_cap = 2
+		d.window_mode = 1  # на телефоне — полный экран
 	return d
 
 
@@ -80,6 +81,8 @@ func load_file() -> void:
 	if OS.has_feature("mobile") and int(cfg.get_value("settings", "rev", 0)) < 3:
 		values.msaa3d = maxi(int(values.msaa3d), 1)
 		values.render_scale = maxf(float(values.render_scale), 0.85)
+	if OS.has_feature("mobile") and int(cfg.get_value("settings", "rev", 0)) < 4:
+		values.window_mode = 1
 	# старые сохранения: один раз убрать источники мерцания
 	if not cfg.has_section_key("settings", "rev") and int(values.preset) == 4:
 		values.merge(PRESETS[4], true)
@@ -89,7 +92,7 @@ func save_file() -> void:
 	var cfg := ConfigFile.new()
 	for k in values:
 		cfg.set_value("settings", k, values[k])
-	cfg.set_value("settings", "rev", 3)
+	cfg.set_value("settings", "rev", 4)
 	cfg.save(PATH)
 
 
