@@ -1,0 +1,44 @@
+name: STALKER APK
+on:
+  push:
+    branches: [stalker-apk]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      V: 4.7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Godot and export templates
+        run: |
+          U=https://github.com/godotengine/godot/releases/download/$V-stable
+          curl -sSLfO $U/Godot_v$V-stable_linux.x86_64.zip
+          curl -sSLfO $U/Godot_v$V-stable_export_templates.tpz
+          unzip -q Godot_v$V-stable_linux.x86_64.zip -d $RUNNER_TEMP
+          D=$HOME/.local/share/godot/export_templates/$V.stable
+          mkdir -p $D
+          unzip -q -j Godot_v$V-stable_export_templates.tpz 'templates/android_*' templates/version.txt -d $D
+          rm *.tpz *.zip
+      - name: Debug keystore (cached so updates install over the old APK)
+        uses: actions/cache@v4
+        with: { path: ~/stalker-debug.keystore, key: stalker-debug-keystore-v1 }
+      - name: Export APK
+        run: |
+          K=$HOME/stalker-debug.keystore
+          [ -f $K ] || keytool -genkeypair -keystore $K -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$K GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          mkdir -p $HOME/.config/godot build
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > $HOME/.config/godot/editor_settings-$V.tres
+          G=$RUNNER_TEMP/Godot_v$V-stable_linux.x86_64
+          $G --headless --import
+          $G --headless --export-debug Android build/stalker.apk
+          test -s build/stalker.apk
+          $ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner verify build/stalker.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: stalker-apk, path: build/stalker.apk }
