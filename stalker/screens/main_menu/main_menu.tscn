@@ -1,0 +1,163 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://screens/main_menu/main_menu.gd" id="1"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/menu_bg.jpg" id="2"]
+[ext_resource type="Shader" path="res://shaders/vignette.gdshader" id="3"]
+[ext_resource type="Texture2D" path="res://assets/ui/logo_stalker_menu.png" id="4"]
+[ext_resource type="PackedScene" path="res://ui/dialogs/confirm_dialog.tscn" id="5"]
+[ext_resource type="Script" path="res://ui/components/sound_toggle.gd" id="6"]
+[ext_resource type="Script" path="res://audio/menu_music.gd" id="7"]
+[ext_resource type="FontFile" path="res://assets/fonts/Stalker-Menu.ttf" id="8"]
+[ext_resource type="Script" path="res://screens/main_menu/menu_background.gd" id="9"]
+[ext_resource type="Script" path="res://screens/main_menu/vignette.gd" id="10"]
+[ext_resource type="Script" path="res://screens/main_menu/screen_fade.gd" id="11"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vig"]
+shader = ExtResource("3")
+shader_parameter/rect_size = Vector2(1280, 720)
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+clip_contents = true
+script = ExtResource("1")
+
+[node name="Bg" type="TextureRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 0
+offset_right = 1382.0
+offset_bottom = 778.0
+mouse_filter = 2
+texture = ExtResource("2")
+expand_mode = 1
+stretch_mode = 6
+script = ExtResource("9")
+
+[node name="Vignette" type="ColorRect" parent="."]
+unique_name_in_owner = true
+material = SubResource("ShaderMaterial_vig")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("10")
+
+[node name="Logo" type="TextureRect" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -300.0
+offset_top = 34.0
+offset_right = 300.0
+offset_bottom = 156.0
+grow_horizontal = 2
+mouse_filter = 2
+texture = ExtResource("4")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Menu" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -220.0
+offset_top = 318.0
+offset_right = 220.0
+offset_bottom = 548.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="Items" type="VBoxContainer" parent="Menu"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="Footer" type="RichTextLabel" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 14.0
+offset_top = -30.0
+offset_right = 300.0
+offset_bottom = -8.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/default_color = Color(1, 1, 1, 1)
+theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/normal_font_size = 17
+theme_override_fonts/normal_font = ExtResource("8")
+bbcode_enabled = true
+scroll_active = false
+
+[node name="Sound" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -50.0
+offset_top = -50.0
+offset_right = -6.0
+offset_bottom = -6.0
+grow_horizontal = 0
+grow_vertical = 0
+script = ExtResource("6")
+
+[node name="Dialog" parent="." instance=ExtResource("5")]
+unique_name_in_owner = true
+layout_mode = 1
+
+[node name="Fade" type="ColorRect" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0, 0, 0, 1)
+script = ExtResource("11")
+
+[node name="FadeMsg" type="Label" parent="Fade"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -400.0
+offset_top = -34.0
+offset_right = 400.0
+offset_bottom = 34.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Music" type="Node" parent="."]
+unique_name_in_owner = true
+script = ExtResource("7")

@@ -1,0 +1,50 @@
+name: Build STALKER APK
+on:
+  push:
+    branches: [main]
+    paths: ['stalker/**', '.github/workflows/build-stalker.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GV: 4.7-stable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Godot + export templates
+        run: |
+          B=https://github.com/godotengine/godot/releases/download/$GV
+          curl -fsSL --retry 5 -o g.zip $B/Godot_v${GV}_linux.x86_64.zip
+          curl -fsSL --retry 5 -o t.tpz $B/Godot_v${GV}_export_templates.tpz
+          unzip -q g.zip && mv Godot_v${GV}_linux.x86_64 godot
+          D=$HOME/.local/share/godot/export_templates/${GV/-/.}
+          mkdir -p $D && unzip -qj t.tpz 'templates/android_*' 'templates/version.txt' -d $D
+      - uses: actions/cache@v4
+        with: { path: ~/stalker.keystore, key: stalker-debug-keystore-v1 }
+      - name: Signing key and editor settings
+        run: |
+          [ -f ~/stalker.keystore ] || keytool -genkeypair -keystore ~/stalker.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug"
+          mkdir -p ~/.config/godot
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$ANDROID_HOME" "$JAVA_HOME" > ~/.config/godot/editor_settings-4.7.tres
+      - name: Export APK
+        env:
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/stalker.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          ./godot --headless --path stalker --import 2>&1 | tee import.log || true
+          ./godot --headless --path stalker --export-debug Android "$PWD/STALKER.apk" 2>&1 | tee export.log || true
+          if [ ! -s STALKER.apk ] || grep -qE 'SCRIPT ERROR|Parse Error|SHADER ERROR' import.log export.log; then
+            echo "::error::$(grep -hE 'ERROR|Parse' -A1 import.log export.log | head -12 | tr '\n' '|' | cut -c1-1200)"; exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        with: { name: STALKER-apk, path: STALKER.apk }
+      - name: Publish release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete stalker --yes --cleanup-tag || true
+          gh release create stalker STALKER.apk --title "STALKER" --notes "Debug APK"
