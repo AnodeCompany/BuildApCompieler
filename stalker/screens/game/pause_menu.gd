@@ -40,9 +40,6 @@ func _button(parent: Control, text: String, y: float, action: Callable, accent :
 
 func _center() -> void:
 	_stage.position = ((size - _stage.size) * 0.5).round()
-	if GameSettings.use_touch():
-		_stage.pivot_offset = _stage.size * 0.5
-		_stage.scale = Vector2.ONE * minf(size.x * 0.9 / _stage.size.x, size.y * 0.82 / _stage.size.y)
 
 
 func open() -> void:

@@ -20,9 +20,9 @@ var _hurt_wait := 0.0
 var _fall := 0.0
 var _spawn := Vector3(0.5, 0.05, 8.5)
 var _mobile := OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
-var grass_mm: Array[MultiMesh] = []
+var grass_mm: MultiMesh
 var grass_mat: ShaderMaterial
-var leaves_mm: Array[MultiMesh] = []  # ели
+var leaves_mm: MultiMesh  # ели
 var sky_mat: ShaderMaterial
 var tod := 10.0 * 60.0 + 30.0  # игровое время, минуты
 var overcast := 0.3  # облачность 0..1 (1 — дождь)
@@ -60,7 +60,6 @@ func _ready() -> void:
 	_pylons()
 	_vegetation()
 	_campfire(Vector3(3.5, 0, -3))
-	_extras()
 	_merge_static()
 	_player()
 	_rain()
@@ -323,11 +322,10 @@ func _body(pos: Vector3, rot: Vector3, shape: Shape3D, mass: float) -> RigidBody
 	b.rotation = rot
 	b.mass = mass
 	b.continuous_cd = true
-	b.angular_damp = 2.5
-	b.linear_damp = 0.3
+	b.angular_damp = 0.4
 	var pm := PhysicsMaterial.new()
-	pm.friction = 0.85
-	pm.bounce = 0.0
+	pm.friction = 0.7
+	pm.bounce = 0.1
 	b.physics_material_override = pm
 	var cs := CollisionShape3D.new()
 	cs.shape = shape
@@ -360,8 +358,7 @@ func _push_bodies(wish: Vector3) -> void:
 		var dv := wish.dot(n) * 0.8 - b.linear_velocity.dot(n)
 		if dv > 0.0:
 			var at := c.get_position() - b.global_position
-			at *= 0.15  # почти в центр: предмет едет, а не крутится
-			at.y = 0.0
+			at.y = clampf(at.y, -0.2, 0.2)  # толчок ближе к центру: не опрокидывает зря
 			b.apply_impulse(n * dv * minf(b.mass, 35.0) * 0.25 * power, at)
 
 
@@ -447,7 +444,7 @@ func _plant_mat(tex: Texture2D, sway: float) -> ShaderMaterial:
 	return m
 
 
-func _scatter(mesh: Mesh, mat: Material, xf: Array[Transform3D], shadows: bool, group := 1, far := 0.0) -> Array[MultiMesh]:
+func _scatter(mesh: Mesh, mat: Material, xf: Array[Transform3D], shadows: bool, group := 1) -> MultiMesh:
 	# перемешиваем группами, чтобы снижение густоты прореживало всю карту равномерно
 	var mix := RandomNumberGenerator.new()
 	mix.seed = 42
@@ -458,47 +455,27 @@ func _scatter(mesh: Mesh, mat: Material, xf: Array[Transform3D], shadows: bool, 
 			var tmp := xf[i * group + k]
 			xf[i * group + k] = xf[j * group + k]
 			xf[j * group + k] = tmp
-	# участки по 16/40 м: то, что за спиной или далеко, не рисуется
-	var cell := 16.0 if far > 0.0 else 40.0
-	var chunks := {}
-	for i in range(0, xf.size(), group):
-		var o := xf[i].origin
-		var key := Vector2i(floori(o.x / cell), floori(o.z / cell))
-		if not chunks.has(key):
-			chunks[key] = []
-		for k in group:
-			chunks[key].append(xf[i + k])
-	var out: Array[MultiMesh] = []
-	for key in chunks:
-		var list: Array = chunks[key]
-		var center := Vector3((key.x + 0.5) * cell, 0, (key.y + 0.5) * cell)
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true
-		mm.mesh = mesh
-		mm.instance_count = list.size()
-		for i in list.size():
-			var tr: Transform3D = list[i]
-			tr.origin -= center
-			mm.set_instance_transform(i, tr)
-			var v := rng.randf_range(0.7, 1.15)
-			mm.set_instance_color(i, Color(v, v, v * 0.95))
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.position = center
-		if mat:
-			mi.material_override = mat
-		if not shadows:
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if far > 0.0:
-			mi.visibility_range_end = far + cell
-		add_child(mi)
-		out.append(mm)
-	return out
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+		var v := rng.randf_range(0.7, 1.15)
+		mm.set_instance_color(i, Color(v, v, v * 0.95))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	if mat:
+		mi.material_override = mat
+	if not shadows:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	return mm
 
 
 func _blocked(p: Vector2) -> bool:
-	return absf(p.x) < 3.2 or p.distance_to(Vector2(9, 7)) < 3.5 or p.distance_to(Vector2(-15, 13)) < 4.5 or (p * Vector2(1, 0.8)).length() < 10.0 \
+	return absf(p.x) < 3.2 or (p * Vector2(1, 0.8)).length() < 10.0 \
 		or p.distance_to(Vector2(-11, -9)) < 5.5 or p.distance_to(Vector2(12, -16)) < 8.0 \
 		or p.distance_to(Vector2(-9, 5)) < 3.5
 
@@ -517,7 +494,7 @@ func _vegetation() -> void:
 		for k in 2:
 			grass.append(Transform3D(Basis(Vector3.UP, yaw + k * PI / 2).scaled(Vector3(s, s, s)), Vector3(p.x, -0.02, p.y)))
 	grass_mat = _plant_mat(_plant_tex(true), 0.1)
-	grass_mm = _scatter(quad, grass_mat, grass, false, 2, 44.0)
+	grass_mm = _scatter(quad, grass_mat, grass, false, 2)
 	var spruce := _tree_mesh()
 	if spruce:
 		var firs: Array[Transform3D] = []
@@ -617,62 +594,6 @@ func _campfire(pos: Vector3) -> void:
 	add_child(fire)
 
 
-## Дополнения карты: вышка, грузовик, развалины, мешки, трубы, покрышки и границы.
-func _extras() -> void:
-	var rust := _mat("rust", 0.9, 0.5, 0.6)
-	var con := _mat("concrete", 0.5, 0, 0.95, Color(0.6, 0.58, 0.53))
-	var wood := _flat(Color(0.09, 0.06, 0.035))
-	var rubber := _flat(Color(0.02, 0.02, 0.02))
-	var sack := _flat(Color(0.19, 0.16, 0.09))
-	var green := _mat("panels", 0.5, 0.5, 0.55, Color(0.33, 0.4, 0.26))
-	# вышка
-	var w := _group(Vector3(-17, 0, -19), 0.3)
-	for x in [-1.4, 1.4]:
-		for z in [-1.4, 1.4]:
-			_box(w, Vector3(0.18, 6, 0.18), Vector3(x, 3, z), wood)
-		_beam(w, Vector3(x, 0.3, -1.4), Vector3(x, 5.5, 1.4), 0.05, wood)
-		_box(w, Vector3(0.08, 0.9, 3), Vector3(x * 1.05, 6.55, 0), wood, false)
-		_box(w, Vector3(3, 0.9, 0.08), Vector3(0, 6.55, x * 1.05), wood, false)
-		for z in [-1.4, 1.4]:
-			_box(w, Vector3(0.1, 2, 0.1), Vector3(x, 7.1, z), wood, false)
-	_box(w, Vector3(3.2, 0.15, 3.2), Vector3(0, 6, 0), wood)
-	_gable(w, 3.4, 3.4, 8.1, 0.8, _mat("corrugated", 0.5, 0.35, 0.6), wood)
-	# брошенный грузовик
-	var t2 := _group(Vector3(9, 0, 7), -0.6)
-	_box(t2, Vector3(2.3, 1.5, 1.7), Vector3(0, 1.55, -2.1), green)
-	_box(t2, Vector3(1.9, 0.55, 0.05), Vector3(0, 1.95, -2.97), rubber, false)
-	_box(t2, Vector3(2.4, 0.3, 5.4), Vector3(0, 0.75, -0.2), rust)
-	for x in [-1.2, 1.2]:
-		_box(t2, Vector3(0.1, 0.8, 3.2), Vector3(x, 1.3, 0.9), green)
-		for z in [-2.1, 0.5, 1.8]:
-			_cyl(t2, 0.55, 0.4, Vector3(x, 0.55, z), rubber, Vector3(0, 0, PI / 2))
-	# развалины
-	var r := _group(Vector3(-15, 0, 13), 0.15)
-	for d in [[-3.0, 2.6], [-1.8, 1.9], [-0.6, 1.1], [1.8, 0.7], [3.0, 2.2]]:
-		_box(r, Vector3(1.2, d[1], 0.3), Vector3(d[0], d[1] * 0.5, -2.5), con)
-		_box(r, Vector3(0.3, d[1] * 0.8, 1.2), Vector3(-3.5, d[1] * 0.4, d[0] * 0.7), con)
-	for i in 14:
-		_box(r, Vector3(rng.randf_range(0.2, 0.6), 0.2, rng.randf_range(0.2, 0.5)), Vector3(rng.randf_range(-3, 3), 0.1, rng.randf_range(-2, 2)), con, false, Vector3(0, rng.randf() * PI, 0.2))
-	# мешки с песком у въезда
-	for side in [-1.0, 1.0]:
-		for row in 3:
-			for i in 4 - row:
-				_box(self, Vector3(0.78, 0.27, 0.45), Vector3(side * (3.6 + i * 0.8 + row * 0.4), 0.14 + row * 0.27, -9.5), sack)
-	# трубы и покрышки
-	for p in [Vector3(16, 0.6, 2), Vector3(17.3, 0.6, 2), Vector3(16.65, 1.7, 2)]:
-		_cyl(self, 0.62, 6.0, p, rust, Vector3(PI / 2, 0, 0), true)
-	for i in 5:
-		_cyl(self, 0.45, 0.24, Vector3(13.5, 0.12 + i * 0.24, 12), rubber, Vector3.ZERO, true)
-	# невидимые границы: нельзя уйти за край мира
-	for d in [[Vector3(0, 3, -80), Vector3(132, 6, 1)], [Vector3(0, 3, 45), Vector3(132, 6, 1)], [Vector3(-65, 3, -17), Vector3(1, 6, 126)], [Vector3(65, 3, -17), Vector3(1, 6, 126)]]:
-		var s := BoxShape3D.new()
-		s.size = d[1]
-		var wall := Node3D.new()
-		wall.position = d[0]
-		add_child(wall)
-		_collide(wall, s)
-
-
 ## Склеивает неподвижные меши по материалу и участкам 30 м: в разы меньше draw call.
 func _merge_static() -> void:
 	var groups := {}
@@ -758,8 +679,6 @@ func _hud() -> void:
 	]
 	layer.add_child(minimap)
 	if use_touch:
-		minimap.scale = Vector2.ONE * 0.85
-		bars.phone = true
 		touch = TouchControls.new()
 		touch.look.connect(_look)
 		touch.torch_pressed.connect(func() -> void: torch.visible = not torch.visible)
@@ -793,10 +712,9 @@ func _apply_graphics() -> void:
 	torch.shadow_enabled = on and g.local_shadows
 	cam.fov = g.fov
 	cam.far = g.view_dist
-	for mm in grass_mm:
-		mm.visible_instance_count = int(mm.instance_count * float(g.grass) / 2.0) * 2
-	for mm in leaves_mm:
-		mm.visible_instance_count = ceili(mm.instance_count * float(g.foliage))
+	grass_mm.visible_instance_count = int(grass_mm.instance_count * float(g.grass) / 2.0) * 2
+	if leaves_mm:
+		leaves_mm.visible_instance_count = int(leaves_mm.instance_count * float(g.foliage))
 
 
 func _exit_tree() -> void:
