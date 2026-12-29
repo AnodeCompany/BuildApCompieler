@@ -1,7 +1,7 @@
 name: stalzone-app
 on:
   push:
-    branches: [stalzone-app]
+    branches: [stalzone-tauri]
   workflow_dispatch:
 permissions:
   contents: read
