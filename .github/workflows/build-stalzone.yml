@@ -26,9 +26,11 @@ jobs:
       - run: |
           export NDK_HOME=$ANDROID_NDK_LATEST_HOME
           T="npx --yes @tauri-apps/cli@2"
-          $T android init --ci
-          $T icon icon.png
-          $T android build --apk --target aarch64 armv7
+          { $T android init --ci && $T icon icon.png && $T android build --apk --target aarch64 armv7; } > build.log 2>&1 || {
+            cat build.log
+            echo "::error::$(grep -iE -A3 'error|went wrong|fail' build.log | head -30 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            exit 1
+          }
       - uses: actions/cache@v4
         with: { path: ~/stalzone.keystore, key: stalzone-keystore-v1 }
       - run: |
