@@ -28,6 +28,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with: {targets: aarch64-linux-android}
       - run: |
+          exec > >(tee log.txt) 2>&1
+          trap 'c=$?; if [ $c != 0 ]; then echo "::error::$(tail -c 3000 log.txt | sed "s/%/%25/g" | sed -z "s/\n/%0A/g")"; fi' EXIT
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           npx -y @tauri-apps/cli@2 android init
           npx -y @tauri-apps/cli@2 icon icon.png
