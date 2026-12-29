@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Аукцион STALZONE</title>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600&family=PT+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1d211b;--panel:#2a3026;--line:#46503d;--text:#e4e6d8;--dim:#a3aa92;--acc:#e3b341}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:900px;padding:16px;background:var(--bg);color:var(--text);font:16px 'PT Sans',sans-serif}
+h1{font:600 32px Oswald,sans-serif;margin:8px 0 16px;color:var(--acc)}
+input,select,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);padding:10px;cursor:pointer}
+input{flex:1;min-width:0;cursor:text}
+.row{display:flex;gap:8px;margin-bottom:8px}
+#found button{display:flex;gap:10px;align-items:center;width:100%;text-align:left}
+img{width:36px;height:36px;object-fit:contain}
+button.on{background:var(--acc);color:var(--bg)}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--dim);font-weight:400}
+td:first-child,th:first-child{text-align:left}
+#stats{color:var(--acc)}
+html,body{overflow-x:hidden}
+p,h2{overflow-wrap:anywhere}
+select,#budget{min-width:0;max-width:100%}
+</style>
+<h1>Аукцион STALZONE</h1>
+<details id="keys"><summary>Ключи API</summary><div class="row"><input id="cid" placeholder="Client ID" aria-label="Client ID"></div><div class="row"><input id="csec" type="password" placeholder="Client Secret" aria-label="Client Secret"></div></details>
+<div class="row">
+  <select id="region" aria-label="Регион"><option value="ru">RU</option><option value="eu">EU</option><option value="na">NA</option><option value="sea">SEA</option><option value="nea">NEA</option></select>
+  <input id="search" placeholder="Название предмета" aria-label="Поиск предмета">
+</div>
+<div id="found"></div>
+<section>
+<h2>Найти выгодные лоты</h2>
+<p>1. Выберите категорию. 2. Впишите, сколько готовы потратить на один лот. 3. Нажмите кнопку.</p>
+<div class="row"><select id="cat" aria-label="Категория" style="flex:1;min-width:0">
+<option value="artefact">Артефакты</option><option value="supply,medicine">Расходники и медицина</option><option value="bullet">Патроны</option><option value="attachment">Обвесы</option><option value="grenade">Гранаты</option><option value="containers">Контейнеры</option><option value="misc,other">Разное</option><option value="weapon">Оружие</option><option value="armor">Броня</option></select></div>
+<div class="row"><input id="budget" type="number" inputmode="numeric" placeholder="Бюджет на лот, ₽" aria-label="Бюджет на лот"></div>
+<div class="row"><label style="flex:1">Комиссия аукциона, %</label><input id="fee" type="number" inputmode="decimal" value="5" aria-label="Комиссия, %" style="flex:none;width:80px"></div>
+<div class="row"><button id="scan" class="on" style="flex:1">Найти, что купить</button></div>
+<p id="progress" role="status"></p>
+<div id="deals" style="white-space:pre-line"></div>
+</section>
+<h2>Цены на отдельный предмет</h2>
+
+<h2 id="title">Найдите предмет, чтобы увидеть цены</h2>
+<div class="row"><button id="lots" class="on">Лоты</button><button id="history">История продаж</button></div>
+<p id="stats" role="status"></p>
+<div class="wrap"><table id="table"></table></div>
+<script>
+const $ = id => document.getElementById(id);
+let items = [], item = null, tab = 'lots', request = 0;
+const money = n => n ? Math.round(n).toLocaleString('ru') + ' ₽' : '—';
+const date = s => new Date(s).toLocaleString('ru', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+const quality = ['Обычный','Необычный','Особый','Редкий','Исключительный','Легендарный'];
+const extra = a => [quality[a?.qlt], a?.ptn ? '+' + a.ptn : ''].filter(Boolean).join(' ') || '—';
+
+const DB = 'https://raw.githubusercontent.com/EXBO-Studio/stalzone-database/main/';
+async function json(url, opt) {
+  let r;
+  try { r = await fetch(url, {...opt, signal: AbortSignal.timeout(45000)}); }
+  catch (e) { if (e.name === 'TimeoutError') throw new Error('Сервер не ответил за 45 секунд: слишком слабая сеть или мешает VPN'); throw new Error('Браузер не смог выполнить запрос: проверьте интернет и VPN'); }
+  if (!r.ok) throw new Error('Ошибка ' + r.status + (r.status === 429 ? ': подождите минуту' : ''));
+  return r.json();
+}
+async function get(url) {
+  const u = new URL(url, 'https://x'), region = u.searchParams.get('region');
+  if (u.pathname === '/api/items') {
+    const realm = region === 'ru' ? 'ru' : 'global';
+    return (await json(DB + realm + '/listing.json')).map(i => ({
+      id: i.data.split('/').pop().replace('.json', ''),
+      name: i.name.lines?.ru || i.name.lines?.en || '',
+      icon: DB + realm + i.icon
+    }));
+  }
+  const [, , kind, id] = u.pathname.split('/');
+  if (!$('cid').value || !$('csec').value) throw new Error('Введите Client ID и Secret в разделе «Ключи API»');
+  try {
+    return JSON.parse(await window.__TAURI__.core.invoke('api', {id: $('cid').value.trim(), secret: $('csec').value.trim(), region, kind, item: id}));
+  } catch (e) { throw new Error(String(e)); }
+}
+async function loadItems() {
+  items = []; $('stats').textContent = 'Загружаю каталог…';
+  const region = $('region').value, key = 'items-' + region;
+  try { items = JSON.parse(localStorage.getItem(key)) || []; } catch { items = []; }
+  if (!items.length) try {
+    const list = await get('/api/items?region=' + region);
+    if (region !== $('region').value) return;
+    items = list;
+    try { localStorage.setItem(key, JSON.stringify(list)); } catch {}
+  } catch (e) { $('stats').textContent = e.message; return; }
+  $('stats').textContent = ''; find();
+}
+function find() {
+  const q = $('search').value.trim().toLowerCase();
+  $('found').replaceChildren(...(q.length < 2 ? [] : items.filter(i => i.name.toLowerCase().includes(q)).slice(0, 8)).map(i => {
+    const b = document.createElement('button'), img = new Image();
+    img.loading = 'lazy'; img.src = i.icon; img.alt = '';
+    b.append(img, i.name);
+    b.onclick = () => { item = i; $('title').textContent = i.name; $('search').value = ''; $('found').replaceChildren(); show(); };
+    return b;
+  }));
+}
+async function show() {
+  if (!item) return;
+  const id = ++request;
+  $('table').innerHTML = ''; $('stats').textContent = 'Загружаю…';
+  try {
+    const data = await get(`/api/${tab}/${item.id}?region=${$('region').value}`);
+    if (id !== request) return;
+    const list = data[tab === 'lots' ? 'lots' : 'prices'] || [];
+    const unit = list.map(x => (tab === 'lots' ? x.buyoutPrice : x.price) / (x.amount || 1)).filter(n => n > 0).sort((a, b) => a - b);
+    $('stats').textContent = unit.length
+      ? `За штуку: минимум ${money(unit[0])}, медиана ${money(unit[Math.floor(unit.length / 2)])}. Всего записей: ${data.total}, в расчёте: ${unit.length}`
+      : 'Записей с ценой нет';
+    const head = tab === 'lots' ? ['Качество','Кол-во','Ставка','Выкуп','До'] : ['Качество','Кол-во','Цена','За штуку','Когда'];
+    const rows = list.map(x => tab === 'lots'
+      ? [extra(x.additional), x.amount, money(x.currentPrice || x.startPrice), money(x.buyoutPrice), date(x.endTime)]
+      : [extra(x.additional), x.amount, money(x.price), money(x.price / (x.amount || 1)), date(x.time)]);
+    $('table').innerHTML = '<tr>' + head.map(h => `<th>${h}</th>`).join('') + '</tr>' +
+      rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('');
+  } catch (e) { if (id === request) $('stats').textContent = e.message; }
+}
+for (const t of ['lots', 'history']) $(t).onclick = () => {
+  tab = t; $('lots').classList.toggle('on', t === 'lots'); $('history').classList.toggle('on', t === 'history'); show();
+};
+$('search').oninput = find;
+$('region').onchange = () => { item = null; request++; $('table').innerHTML = ''; $('title').textContent = 'Найдите предмет, чтобы увидеть цены'; loadItems(); };
+const variant = x => (x.additional?.qlt || 0) + ':' + (x.additional?.ptn || 0);
+function analyze(name, lots, sales, fee, budget) {
+  const now = Date.now(), week = now - 7 * 864e5, out = [];
+  const open = lots.filter(l => l.buyoutPrice > 0 && new Date(l.endTime) > now)
+    .map(l => ({...l, unit: l.buyoutPrice / (l.amount || 1), v: variant(l)}));
+  for (const lot of open) {
+    const same = sales.filter(s => variant(s) === lot.v && new Date(s.time) > week);
+    if (same.length < 8 || lot.buyoutPrice > budget) continue;
+    const prices = same.map(s => s.price / (s.amount || 1)).sort((a, b) => a - b);
+    const median = prices[Math.floor(prices.length / 2)];
+    const rivals = open.filter(o => o !== lot && o.v === lot.v).map(o => o.unit);
+    const sell = Math.floor(Math.min(median, ...rivals.map(r => r - 1)));
+    const profit = sell * (lot.amount || 1) * (1 - fee) - lot.buyoutPrice;
+    if (profit <= 0 || profit / lot.buyoutPrice < 0.1) continue;
+    const days = Math.max((now - Math.min(...same.map(s => +new Date(s.time)))) / 864e5, 1 / 24);
+    const perDay = same.reduce((n, s) => n + (s.amount || 1), 0) / days;
+    out.push({name, lot, sell, profit, perDay, count: same.length, score: profit * Math.min(1, perDay / (lot.amount || 1))});
+  }
+  return out;
+}
+let scanning = false, run = 0;
+const pause = ms => new Promise(r => setTimeout(r, ms));
+$('scan').onclick = async () => {
+  if (scanning) { scanning = false; run++; $('scan').textContent = 'Найти, что купить'; $('progress').textContent = 'Остановлено'; return; }
+  const cats = $('cat').value.split(',');
+  const list = items.filter(i => cats.some(c => i.icon.includes('/icons/' + c + '/')));
+  if (!list.length) { $('progress').textContent = items.length ? 'В этой категории нет предметов' : 'Каталог ещё загружается, нажмите через несколько секунд'; return; }
+  scanning = true; const my = ++run;
+  const region = $('region').value, fee = (+$('fee').value || 0) / 100, budget = +$('budget').value || Infinity;
+  let deals = [], errors = 0;
+  $('scan').textContent = 'Остановить'; $('deals').textContent = '';
+  for (let n = 0; n < list.length && my === run; n++) {
+    const w = list[n];
+    $('progress').textContent = `Проверено ${n} из ${list.length}. Сейчас: ${w.name}. Найдено: ${deals.length}`;
+    let sec = 0; const base = $('progress').textContent;
+    const tick = setInterval(() => { if (my === run) $('progress').textContent = `${base}. Жду ответ: ${++sec} с`; }, 1000);
+    try {
+      const h = await get(`/api/history/${w.id}?region=${region}`);
+      if ((h.prices || []).length >= 8) {
+        await pause(400);
+        const l = await get(`/api/lots/${w.id}?region=${region}`);
+        const found = analyze(w.name, l.lots || [], h.prices, fee, budget);
+        if (my === run && found.length) {
+          deals.push(...found); deals.sort((a, b) => b.score - a.score);
+          $('deals').textContent = deals.slice(0, 15).map(d =>
+            `${d.name}, ${extra(d.lot.additional)}, ${d.lot.amount} шт.\nКупить за ${money(d.lot.buyoutPrice)}\nПродавать по ${money(d.sell)} за штуку\nПрибыль около ${money(d.profit)}, продаётся ~${d.perDay.toFixed(1)} шт. в день`).join('\n\n');
+        }
+      }
+      errors = 0;
+    } catch (e) {
+      if (e.message.includes('429') && my === run) { $('progress').textContent = 'Лимит запросов, жду минуту…'; await pause(60000); n--; continue; }
+      if (++errors >= 3) { if (my === run) $('progress').textContent = 'Проверка прервана: ' + e.message; break; }
+    } finally { clearInterval(tick); }
+    await pause(500);
+  }
+  if (my !== run) return;
+  scanning = false; $('scan').textContent = 'Найти, что купить';
+  if (errors < 3) $('progress').textContent = `Готово. Найдено выгодных лотов: ${deals.length}`;
+};
+for (const k of ['cid', 'csec']) {
+  $(k).value = localStorage.getItem(k) || '';
+  $(k).oninput = () => localStorage.setItem(k, $(k).value.trim());
+}
+$('keys').open = !$('csec').value;
+loadItems();
+</script>
+</html>

@@ -1,0 +1,50 @@
+name: Build STALZONE apps
+on:
+  push:
+    branches: [stalzone-app]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: stalzone } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: npx --yes @tauri-apps/cli@2 icon icon.png
+      - run: npx --yes @tauri-apps/cli@2 build --no-bundle
+      - run: cp src-tauri/target/release/stalzone.exe Stalzone.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: stalzone/Stalzone.exe }
+  android:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: stalzone } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi
+      - run: |
+          export NDK_HOME=$ANDROID_NDK_LATEST_HOME
+          T="npx --yes @tauri-apps/cli@2"
+          $T android init --ci
+          $T icon icon.png
+          $T android build --apk --target aarch64 armv7
+      - uses: actions/cache@v4
+        with: { path: ~/stalzone.keystore, key: stalzone-keystore-v1 }
+      - run: |
+          [ -f ~/stalzone.keystore ] || keytool -genkeypair -keystore ~/stalzone.keystore -storepass android -keypass android -alias app -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Stalzone"
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -f 4 $(find src-tauri/gen/android -name '*-release-unsigned.apk' | head -1) aligned.apk
+          $BT/apksigner sign --ks ~/stalzone.keystore --ks-pass pass:android --out Stalzone.apk aligned.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: stalzone/Stalzone.apk }
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
+        run: |
+          gh release delete stalzone --yes --cleanup-tag || true
+          gh release create stalzone Stalzone.apk Stalzone.exe --target $GITHUB_SHA --latest=false --title "Аукцион STALZONE" --notes "APK и EXE. Ключи API вводятся в приложении."
