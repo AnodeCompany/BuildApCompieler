@@ -31,9 +31,10 @@ jobs:
           exec > >(tee log.txt) 2>&1
           trap 'c=$?; if [ $c != 0 ]; then echo "::error::$(grep -A14 -E "What went wrong|^e:|^error" log.txt | head -c 3000 | sed "s/%/%25/g" | sed -z "s/\n/%0A/g")"; fi' EXIT
           export NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          npx -y @tauri-apps/cli@2 android init
+          npm install
+          npm run tauri -- android init
           npx -y @tauri-apps/cli@2 icon icon.png
-          npx -y @tauri-apps/cli@2 android build --apk --target aarch64
+          npm run tauri -- android build --apk --target aarch64
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           APK=$(find src-tauri/gen/android -name '*release*.apk' | head -1)
           keytool -genkeypair -keystore k.jks -storepass android -keypass android -alias k -keyalg RSA -validity 9999 -dname CN=app
