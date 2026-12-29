@@ -25,7 +25,7 @@ jobs:
       - run: rustup target add aarch64-linux-android armv7-linux-androideabi
       - run: |
           export NDK_HOME=$ANDROID_NDK_LATEST_HOME
-          T="npx --yes @tauri-apps/cli@2"
+          npm install --no-audit --no-fund; T="npm run tauri --"
           { $T android init --ci && $T icon icon.png && $T android build --apk --target aarch64 armv7; } > build.log 2>&1 || {
             cat build.log
             echo "::error::$(sed 's/\x1b\[[0-9;]*m//g' build.log | grep -vE 'Downloaded|Compiling' | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
