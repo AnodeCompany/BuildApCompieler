@@ -28,7 +28,7 @@ jobs:
           T="npx --yes @tauri-apps/cli@2"
           { $T android init --ci && $T icon icon.png && $T android build --apk --target aarch64 armv7; } > build.log 2>&1 || {
             cat build.log
-            echo "::error::$(grep -iE -A3 'error|went wrong|fail' build.log | head -30 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+            echo "::error::$(sed 's/\x1b\[[0-9;]*m//g' build.log | grep -vE 'Downloaded|Compiling' | tail -25 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
             exit 1
           }
       - uses: actions/cache@v4
