@@ -1,0 +1,17 @@
+[package]
+name = "stalzone-auction"
+version = "1.0.0"
+edition = "2021"
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+[dependencies]
+tauri = { version = "2", features = [] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "http2"] }
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
